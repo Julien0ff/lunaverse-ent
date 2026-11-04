@@ -22426,37 +22426,53 @@ var ue = (e2, s2, t2 = {}) => {
   }
   return { kind: i2, name: n2, url: r2, id: a2 };
 };
-var le = (e2, s2) => {
-  const t2 = (e3) => s2.find((s3) => s3.id === e3), n2 = e2.periodeParDefaut && t2(e2.periodeParDefaut.V.N), i2 = e2.listePeriodes.V.map((e3) => t2(e3.N)).filter(Boolean);
-  return { defaultPeriod: n2, location: e2.G, periods: i2 };
+var le = (e2, s2 = []) => {
+  const periodsList = Array.isArray(s2) ? s2 : [];
+  const t2 = (e3) => periodsList.find((s3) => s3.id === e3);
+  const defId = e2?.periodeParDefaut?.V?.N ?? e2?.periodeParDefaut?.N;
+  const n2 = defId !== undefined ? t2(defId) : void 0;
+  const rawList = e2?.listePeriodes?.V || e2?.listePeriodes || [];
+  const i2 = Array.isArray(rawList) ? rawList.map((e3) => t2(e3?.N)).filter(Boolean) : [];
+  return { defaultPeriod: n2, location: e2?.G, periods: i2 };
+};
+var getDefaultEntityKind = (accountKind) => {
+  switch (accountKind) {
+    case M.STUDENT:
+      return T.Student;
+    case M.TEACHER:
+      return T.Teacher;
+    case M.PARENT:
+      return T.Responsable;
+    default:
+      return T.Personal;
+  }
 };
 var de = (e2, s2) => {
   let t2 = [];
-  const fallbackRes = { N: 0, G: s2.information.accountKind, L: s2.user?.name || "Vie Scolaire" };
-  const primaryRes = e2.ressource || e2.utilisateur || fallbackRes;
-  switch (s2.information.accountKind) {
-    case M.STUDENT:
-    case M.TEACHER:
-    case M.VIE_SCOLAIRE:
-    case M.DIRECTION:
-    case 15:
-    case 16:
-      t2 = e2.ressource ? [e2.ressource] : (e2.listeRessources?.V || e2.listeRessources || [primaryRes]);
-      break;
-    case M.PARENT:
-      t2 = e2.ressource?.listeRessources || e2.listeRessources?.V || e2.listeRessources || [primaryRes];
+  const defaultKind = getDefaultEntityKind(s2.information?.accountKind);
+  const fallbackRes = { N: 0, G: defaultKind, L: s2.user?.name || "Vie Scolaire" };
+  const primaryRes = e2?.ressource || e2?.utilisateur || fallbackRes;
+  const rawResList = e2?.ressource?.listeRessources?.V || e2?.ressource?.listeRessources || e2?.listeRessources?.V || e2?.listeRessources;
+  if (e2?.ressource && e2.ressource.N && !Array.isArray(e2.ressource.listeRessources) && !e2.ressource.listeRessources?.V) {
+    t2 = [e2.ressource];
+  } else if (Array.isArray(rawResList) && rawResList.length > 0) {
+    t2 = rawResList;
+  } else {
+    t2 = [primaryRes];
   }
-  if (!Array.isArray(t2)) t2 = [primaryRes];
-  return { id: primaryRes.N ?? 0, kind: primaryRes.G ?? s2.information.accountKind, name: primaryRes.L ?? "Utilisateur", resources: t2.map((e3) => ((e4, s3) => {
+  if (!Array.isArray(t2) || t2.length === 0) t2 = [primaryRes];
+  return { id: primaryRes.N ?? 0, kind: primaryRes.G ?? defaultKind, name: primaryRes.L ?? "Utilisateur", resources: t2.map((e3) => ((e4, s3) => {
     let t3 = null;
     e4?.avecPhoto && (t3 = ue({ G: 1, N: e4.N, L: "photo.jpg" }, s3));
     const n2 = /* @__PURE__ */ new Map();
     const tabsList = e4?.listeOngletsPourPeriodes?.V || e4?.listeOngletsPourPeriodes || [];
     if (Array.isArray(tabsList)) {
-      for (const t4 of tabsList) n2.set(t4.G, le(t4, s3.instance.periods));
+      for (const t4 of tabsList) {
+        if (t4 && t4.G !== undefined) n2.set(t4.G, le(t4, s3.instance?.periods || []));
+      }
     }
-    return { id: e4?.N ?? 0, kind: e4?.G ?? s3.information.accountKind, name: e4?.L ?? "", establishmentName: e4?.Etablissement?.V?.L || e4?.Etablissement?.L || "", className: e4?.classeDEleve?.L || "", profilePicture: t3, tabs: n2, isDirector: e4?.estDirecteur ?? false, isDelegate: e4?.estDelegue ?? false, isMemberCA: e4?.estMembreCA ?? false };
-  })(e3, s2)), authorizations: ce(e2.autorisations, e2.listeOnglets) };
+    return { id: e4?.N ?? 0, kind: e4?.G ?? defaultKind, name: e4?.L ?? "", establishmentName: e4?.Etablissement?.V?.L || e4?.Etablissement?.L || "", className: e4?.classeDEleve?.V?.L || e4?.classeDEleve?.L || "", profilePicture: t3, tabs: n2, isDirector: e4?.estDirecteur ?? false, isDelegate: e4?.estDelegue ?? false, isMemberCA: e4?.estMembreCA ?? false };
+  })(e3, s2)), authorizations: ce(e2?.autorisations, e2?.listeOnglets) };
 };
 var pe = (e2) => {
   const s2 = String(e2).split(".");
@@ -22489,9 +22505,69 @@ function me(e2, s2) {
     e2.userResource = "number" == typeof s2 ? e2.user.resources[s2] : s2;
   }
   if (!e2.userResource) {
-    e2.userResource = { id: e2.user?.id ?? 0, kind: e2.user?.kind ?? e2.information.accountKind, name: e2.user?.name ?? "Utilisateur" };
+    const defaultKind = getDefaultEntityKind(e2.information?.accountKind);
+    e2.userResource = { id: e2.user?.id ?? 0, kind: e2.user?.kind ?? defaultKind, name: e2.user?.name ?? "Utilisateur" };
   }
 }
+var resolveDoubleAuthIfNeeded = async (e2, u2, pin) => {
+  if (!Ce(u2)) return;
+  const pinStr = pin ? String(pin).trim() : "";
+  let actions = [];
+  try {
+    if (typeof u2.actionsDoubleAuth?.V === "string") {
+      actions = m(u2.actionsDoubleAuth.V);
+    } else if (Array.isArray(u2.actionsDoubleAuth?.V)) {
+      actions = u2.actionsDoubleAuth.V;
+    } else if (Array.isArray(u2.actionsDoubleAuth)) {
+      actions = u2.actionsDoubleAuth;
+    }
+  } catch (ign) {}
+
+  let defaultMode = typeof u2.modeSecurisationParDefaut === "number" ? u2.modeSecurisationParDefaut : (pinStr ? 3 : 2);
+  if (defaultMode === 0) defaultMode = pinStr ? 3 : 2;
+
+  if (pinStr) {
+    try {
+      await securityCheckPINInternal(e2, pinStr);
+    } catch (pinErr) {
+      // Ignore if csch_VerifierPIN is not needed (e.g., first time choosing PIN)
+    }
+  }
+
+  try {
+    const t2 = W(e2);
+    const srcReq = new Y(e2, "SecurisationCompteDoubleAuth", {
+      [t2.data]: { action: R.csch_LibellesSourceConnexionDejaConnus, libelle: "LunaVerse ENT" }
+    });
+    await srcReq.send();
+  } catch (srcErr) {}
+
+  const saveAttempts = pinStr
+    ? [
+        { pin: pinStr, deviceName: "LunaVerse ENT", mode: defaultMode },
+        { pin: pinStr, mode: defaultMode },
+        { pin: pinStr, deviceName: "LunaVerse ENT" },
+        { pin: pinStr },
+        { deviceName: "LunaVerse ENT", mode: defaultMode }
+      ]
+    : [
+        { deviceName: "LunaVerse ENT", mode: defaultMode },
+        { mode: defaultMode },
+        { deviceName: "LunaVerse ENT" }
+      ];
+
+  for (const attempt of saveAttempts) {
+    try {
+      const savedTok = await securitySaveInternal(e2, { context: { authentication: u2 } }, attempt);
+      if (savedTok) {
+        u2.jetonConnexionAppliMobile = savedTok;
+      }
+      break;
+    } catch (saveErr) {
+      // Try next payload shape
+    }
+  }
+};
 var fe = { fd: 1, login: true };
 var he = async (e2, s2) => {
   const t2 = r(s2.url), { information: n2, version: i2 } = await K({ base: t2, kind: s2.kind, cookies: ["appliMobile=1"], params: fe }, e2.fetcher);
@@ -22501,19 +22577,8 @@ var he = async (e2, s2) => {
   const o2 = De(a2, s2.username, s2.token), c2 = we(e2, a2, o2), u2 = await oe(e2, c2);
   Ae(e2, u2, o2);
   if (!u2.jetonConnexionAppliMobile) u2.jetonConnexionAppliMobile = s2.token;
-  if (Ce(u2) && s2.pin) {
-    try {
-      await securityCheckPINInternal(e2, s2.pin);
-    } catch (pinErr) {
-      try {
-        const savedTok = await securitySaveInternal(e2, { context: { authentication: u2 } }, {
-          pin: s2.pin,
-          deviceName: "LunaVerse ENT",
-          mode: u2.modeSecurisationParDefaut || 3
-        });
-        if (savedTok) u2.jetonConnexionAppliMobile = savedTok;
-      } catch (saveErr) {}
-    }
+  if (Ce(u2)) {
+    await resolveDoubleAuthIfNeeded(e2, u2, s2.pin);
   }
   return ve(e2, u2, a2, s2.username);
 };
@@ -22550,16 +22615,17 @@ var ve = async (e2, s2, t2, n2) => {
   } catch (ign) {
     e2.paramError = String(ign?.message || ign);
   }
+  const defaultKind = getDefaultEntityKind(e2.information?.accountKind);
   if (!e2.user) {
-    const defRes = { id: 0, kind: e2.information.accountKind, name: t2?.login ?? n2 };
-    e2.user = { id: 0, kind: e2.information.accountKind, name: t2?.login ?? n2, resources: [defRes], authorizations: { tabs: [] } };
+    const defRes = { id: 0, kind: defaultKind, name: t2?.login ?? n2 };
+    e2.user = { id: 0, kind: defaultKind, name: t2?.login ?? n2, resources: [defRes], authorizations: { tabs: [] } };
   }
   if (!e2.user.resources || e2.user.resources.length === 0) {
-    e2.user.resources = [{ id: e2.user.id ?? 0, kind: e2.user.kind ?? e2.information.accountKind, name: e2.user.name ?? t2?.login ?? n2 }];
+    e2.user.resources = [{ id: e2.user.id ?? 0, kind: e2.user.kind ?? defaultKind, name: e2.user.name ?? t2?.login ?? n2 }];
   }
 
-  // Extract authorized tabs from s2.listeOnglets if not present
-  const rawTabs = s2?.listeOnglets || s2?.donnees?.listeOnglets || e2.rawUserData?.listeOnglets;
+  // Extract authorized tabs from s2.listeOnglets / rawUserData.listeOnglets if not present
+  const rawTabs = e2.rawUserData?.listeOnglets || s2?.listeOnglets || s2?.donnees?.listeOnglets;
   if (rawTabs && (!e2.user.authorizations?.tabs || e2.user.authorizations.tabs.length === 0)) {
     const tabList = Array.isArray(rawTabs) ? rawTabs : (Array.isArray(rawTabs.V) ? rawTabs.V : []);
     const tabIds = [];
@@ -22574,38 +22640,94 @@ var ve = async (e2, s2, t2, n2) => {
     e2.user.authorizations.tabs = tabIds;
   }
 
-  // Extract classes from s2 / rawUserData / identData
-  const classCandidates = [
+  // Deeply extract classes from all known Pronote structures
+  const unwrapArray = (val) => {
+    if (!val) return [];
+    if (Array.isArray(val)) return val;
+    if (Array.isArray(val.V)) return val.V;
+    return [];
+  };
+
+  const collectedClasses = [];
+  const addClassCandidate = (c) => {
+    if (!c || typeof c !== "object") return;
+    if (Array.isArray(c.liste?.V) || Array.isArray(c.liste)) {
+      unwrapArray(c.liste).forEach(addClassCandidate);
+      return;
+    }
+    if (Array.isArray(c.listeRessources?.V) || Array.isArray(c.listeRessources)) {
+      unwrapArray(c.listeRessources).forEach(addClassCandidate);
+    }
+    if (Array.isArray(c.listeClasses?.V) || Array.isArray(c.listeClasses)) {
+      unwrapArray(c.listeClasses).forEach(addClassCandidate);
+    }
+    const name = c.L || c.name;
+    const id = c.N ?? c.id;
+    const kind = c.G ?? c.kind ?? 1;
+    if (name && id !== undefined && id !== 0 && id !== "0") {
+      if (!collectedClasses.some((x) => String(x.id) === String(id) || x.name === name)) {
+        collectedClasses.push({ id, name, kind });
+      }
+    }
+  };
+
+  const directClassLists = [
     s2?.listeClasses,
     s2?.donnees?.listeClasses,
     s2?.parametres?.listeClasses,
     s2?.ressource?.listeClasses,
+    s2?.ressource?.Etablissement?.V?.listeClasses,
+    s2?.Etablissement?.V?.listeClasses,
     e2.rawUserData?.listeClasses,
     e2.rawUserData?.donnees?.listeClasses,
     e2.rawUserData?.ressource?.listeClasses,
-    t2?.listeClasses,
-    s2?.listeRessources,
-    e2.rawUserData?.listeRessources
+    e2.rawUserData?.ressource?.Etablissement?.V?.listeClasses,
+    e2.rawUserData?.Etablissement?.V?.listeClasses,
+    e2.rawInstanceData?.General?.listeClasses,
+    e2.rawInstanceData?.listeClasses,
+    t2?.listeClasses
   ];
-  let foundClasses = [];
-  for (const cand of classCandidates) {
-    if (!cand) continue;
-    const list = Array.isArray(cand) ? cand : (Array.isArray(cand.V) ? cand.V : []);
-    if (list.length > 0) {
-      const filtered = (cand === s2?.listeRessources || cand === e2.rawUserData?.listeRessources)
-        ? list.filter(r => r.G === 1 || r.G === 26 || r.G === 2)
-        : list;
-      if (filtered.length > 0) {
-        foundClasses = filtered;
-        break;
+
+  for (const cand of directClassLists) {
+    for (const item of unwrapArray(cand)) {
+      addClassCandidate({ ...item, G: item.G ?? 1 });
+    }
+  }
+
+  for (const etabList of [e2.rawUserData?.listeEtablissements, s2?.listeEtablissements, e2.rawInstanceData?.General?.listeEtablissements]) {
+    for (const etab of unwrapArray(etabList)) {
+      for (const item of unwrapArray(etab?.listeClasses)) {
+        addClassCandidate({ ...item, G: item.G ?? 1 });
+      }
+      for (const item of unwrapArray(etab?.listeRessources)) {
+        if (item?.G === 1 || item?.G === 2) addClassCandidate(item);
       }
     }
   }
-  e2.classes = foundClasses.map(c => ({
-    id: c.N,
-    name: c.L,
-    kind: c.G !== undefined ? c.G : 1
-  }));
+
+  for (const resList of [s2?.listeRessources, e2.rawUserData?.listeRessources, e2.rawUserData?.ressource?.listeRessources]) {
+    for (const item of unwrapArray(resList)) {
+      if (item?.G === 1 || item?.G === 2) {
+        addClassCandidate(item);
+      } else if (item?.classeDEleve?.V || item?.classeDEleve) {
+        const cls = item.classeDEleve.V || item.classeDEleve;
+        addClassCandidate({ ...cls, G: cls.G ?? 1 });
+      } else if (item?.liste || item?.listeRessources) {
+        for (const sub of unwrapArray(item.liste || item.listeRessources)) {
+          if (sub?.G === 1 || sub?.G === 2 || item?.G === 1) {
+            addClassCandidate({ ...sub, G: sub.G ?? 1 });
+          }
+        }
+      }
+    }
+  }
+
+  const studentClass = e2.rawUserData?.ressource?.classeDEleve?.V || e2.rawUserData?.ressource?.classeDEleve || s2?.ressource?.classeDEleve?.V || s2?.ressource?.classeDEleve;
+  if (studentClass && studentClass.L) {
+    addClassCandidate({ ...studentClass, G: studentClass.G ?? 1 });
+  }
+
+  e2.classes = collectedClasses;
 
   me(e2, 0);
   return { token: s2.jetonConnexionAppliMobile ?? s2.token ?? n2, username: t2?.login ?? n2, kind: e2.information.accountKind, url: e2.information.url, navigatorIdentifier: e2.instance.navigatorIdentifier };
@@ -22716,19 +22838,78 @@ var ke = class {
     if (this.session.information.order++, 0 === s2 || 2 === s2) throw new y();
   }
 };
-var Oe = (e2) => ({ id: e2.N, name: e2.L, inGroups: e2.estServiceGroupe ?? false });
-var Fe = (e2) => ({ id: e2.N, name: e2.L, subject: Oe(e2.Matiere.V) });
-var _e = (e2, s2) => ({ id: e2.N, subject: Oe(e2.Matiere.V), description: e2.descriptif.V, backgroundColor: e2.CouleurFond, done: e2.TAFFait, deadline: te(e2.PourLe.V), attachments: e2.ListePieceJointe.V.map((e3) => ue(e3, s2)), difficulty: e2.niveauDifficulte, length: e2.duree, themes: e2.ListeThemes.V.map((e3) => Fe(e3)), return: { kind: e2.genreRendu ?? P.None, canUpload: e2.peuRendre ?? false, uploaded: e2.documentRendu && ue(e2.documentRendu.V, s2) }, resourceID: e2.cahierDeTextes?.V.N });
-var Ue = async (e2, s2, t2, n2) => {
-  const i2 = W(e2), a2 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: s2 }, [i2.data]: { domaine: { _T: 8, V: "number" == typeof n2 ? `[${t2}..${n2}]` : `[${t2}]` } } });
-  return (await a2.send()).data[i2.data];
+var Oe = (e2) => ({ id: e2?.N ?? 0, name: e2?.L ?? "Matière", inGroups: e2?.estServiceGroupe ?? false });
+var Fe = (e2) => ({ id: e2?.N ?? 0, name: e2?.L ?? "", subject: Oe(e2?.Matiere?.V || e2?.Matiere || {}) });
+var _e = (e2, s2) => {
+  const matiereRaw = e2?.Matiere?.V || e2?.Matiere || e2?.service?.V || e2?.service || {};
+  const descRaw = typeof e2?.descriptif === "string" ? e2.descriptif : (e2?.descriptif?.V ?? e2?.L ?? e2?.titre ?? "");
+  const pourLeRaw = e2?.PourLe?.V || e2?.PourLe || e2?.date?.V || e2?.date || e2?.DateFin?.V || e2?.Date?.V;
+  const pjRaw = e2?.ListePieceJointe?.V || e2?.ListePieceJointe || e2?.listePiecesJointes?.V || [];
+  const themesRaw = e2?.ListeThemes?.V || e2?.ListeThemes || [];
+  const docRenduRaw = e2?.documentRendu?.V || e2?.documentRendu;
+  const classRaw = e2?.classe?.V?.L || e2?.classe?.L || e2?.groupe?.V?.L || e2?.groupe?.L || e2?.public?.V?.L || e2?.public?.L;
+  let deadlineDate = /* @__PURE__ */ new Date();
+  if (pourLeRaw) {
+    try {
+      deadlineDate = te(pourLeRaw);
+    } catch (ign) {}
+  }
+  return {
+    id: e2?.N ?? String(Math.random()),
+    subject: Oe(matiereRaw),
+    description: descRaw,
+    backgroundColor: e2?.CouleurFond,
+    done: e2?.TAFFait ?? false,
+    deadline: deadlineDate,
+    attachments: Array.isArray(pjRaw) ? pjRaw.map((e3) => ue(e3, s2)) : [],
+    difficulty: e2?.niveauDifficulte ?? 0,
+    length: e2?.duree ?? 0,
+    themes: Array.isArray(themesRaw) ? themesRaw.map((e3) => Fe(e3)) : [],
+    className: classRaw,
+    return: {
+      kind: e2?.genreRendu ?? P.None,
+      canUpload: e2?.peuRendre ?? false,
+      uploaded: docRenduRaw && docRenduRaw.N ? ue(docRenduRaw, s2) : void 0
+    },
+    resourceID: e2?.cahierDeTextes?.V?.N ?? e2?.cahierDeTextes?.N
+  };
 };
-var Ge = async (e2, s2, t2, n2) => {
+var Ue = async (e2, s2, t2, n2, targetResource = null) => {
+  const i2 = W(e2);
+  const domaine = { _T: 8, V: "number" == typeof n2 ? `[${t2}..${n2}]` : `[${t2}]` };
+  let baseData = { domaine };
+  if (targetResource && (targetResource.N ?? targetResource.id)) {
+    const cleanRes = {
+      G: targetResource.G ?? targetResource.kind ?? 1,
+      N: targetResource.N ?? targetResource.id,
+      L: targetResource.L ?? targetResource.name ?? ""
+    };
+    baseData = {
+      ...baseData,
+      ...Fs("ressource", cleanRes),
+      ...(cleanRes.G === 1 ? Fs("classe", cleanRes) : {})
+    };
+  }
+  try {
+    const a2 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: s2 }, [i2.data]: baseData });
+    return (await a2.send()).data[i2.data];
+  } catch (err) {
+    if (targetResource) {
+      const a3 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: s2 }, [i2.data]: { domaine } });
+      return (await a3.send()).data[i2.data];
+    }
+    throw err;
+  }
+};
+var Ge = async (e2, s2, t2, n2, targetResource = null) => {
   t2 = Ie(t2), n2 = Ie(n2);
   const i2 = Le(t2, e2.instance.firstMonday), a2 = Le(n2, e2.instance.firstMonday);
-  return Ue(e2, s2, i2, a2);
+  return Ue(e2, s2, i2, a2, targetResource);
 };
-var Be = (e2, s2) => s2.ListeTravauxAFaire.V.map((s3) => _e(s3, e2));
+var Be = (e2, s2) => {
+  const rawList = s2?.ListeTravauxAFaire?.V || s2?.ListeTravauxAFaire || s2?.listeTravauxAFaire?.V || s2?.listeTAF?.V || [];
+  return Array.isArray(rawList) ? rawList.map((s3) => _e(s3, e2)) : [];
+};
 var qe = async (e2, s2, t2) => {
   let n2;
   switch (s2) {
@@ -22858,13 +23039,72 @@ var us = (e2) => `${e2.getDate()}/${e2.getMonth() + 1}/${e2.getFullYear()} ${e2.
 var ls = (e2) => ({ description: e2.commentaire, name: e2.L, url: e2.url });
 var ds = (e2) => ({ name: e2.libellePorteMonnaie, description: e2.hintPorteMonnaie, warning: e2.avecWarning, balance: parseInt(e2.valeurSolde.replace(",", ".")), balanceDescription: e2.hintSolde });
 var ps = (e2) => ({ sso: e2.SSO });
-var ms = (e2) => {
+var ms = (e2, session) => {
   const s2 = [];
   let t2, n2;
   var i2;
-  "partenaireARD" in e2 && (i2 = e2.partenaireARD, n2 = { ...ps(i2), canRefreshData: i2.avecActualisation, wallets: i2.porteMonnaie.V.map(ds) });
-  for (const n3 of e2.lienUtile.listeLiens.V) "SSO" in n3 ? "TURBOSELF" === n3.SSO.codePartenaire && (t2 = ps(n3)) : s2.push(ls(n3));
-  return { partnerARD: n2, partnerTurboself: t2, links: s2 };
+  if (e2 && "partenaireARD" in e2 && e2.partenaireARD) {
+    i2 = e2.partenaireARD;
+    const walletsRaw = i2.porteMonnaie?.V || i2.porteMonnaie || [];
+    n2 = { ...ps(i2), canRefreshData: i2.avecActualisation, wallets: Array.isArray(walletsRaw) ? walletsRaw.map(ds) : [] };
+  }
+  const linksRaw = e2?.lienUtile?.listeLiens?.V || e2?.lienUtile?.listeLiens || [];
+  if (Array.isArray(linksRaw)) {
+    for (const n3 of linksRaw) {
+      if (n3 && "SSO" in n3 && n3.SSO) {
+        if ("TURBOSELF" === n3.SSO.codePartenaire) t2 = ps(n3);
+      } else if (n3) {
+        s2.push(ls(n3));
+      }
+    }
+  }
+  const homeworks = [];
+  const hwContainers = [
+    e2?.TAFARendre?.listeTAF?.V,
+    e2?.TAFARendre?.listeTAF,
+    e2?.TAFARendre?.ListeTravauxAFaire?.V,
+    e2?.TAFARendre?.ListeTravauxAFaire,
+    e2?.TAFEtActivites?.listeTAF?.V,
+    e2?.TAFEtActivites?.listeTAF,
+    e2?.TAFEtActivites?.ListeTravauxAFaire?.V,
+    e2?.TAFEtActivites?.ListeTravauxAFaire,
+    e2?.travailAFaire?.listeTAF?.V,
+    e2?.travailAFaire?.ListeTravauxAFaire?.V,
+    e2?.ListeTravauxAFaire?.V
+  ];
+  for (const list of hwContainers) {
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        try {
+          homeworks.push(_e(item, session));
+        } catch (ign) {}
+      }
+    }
+  }
+  let timetable = null;
+  if (e2?.EDT && session) {
+    try {
+      timetable = Us(e2.EDT, session);
+    } catch (ign) {}
+  }
+  const classes = [];
+  const clsContainers = [
+    e2?.EDT?.listeClasses?.V,
+    e2?.EDT?.listeRessources?.V,
+    e2?.donneesVS?.listeClasses?.V,
+    e2?.listeClasses?.V,
+    e2?.tableauDeBord?.listeClasses?.V
+  ];
+  for (const list of clsContainers) {
+    if (Array.isArray(list)) {
+      for (const c of list) {
+        if (c && c.L && c.N && (c.G === undefined || c.G === 1 || c.G === 2)) {
+          classes.push({ id: c.N, name: c.L, kind: c.G ?? 1 });
+        }
+      }
+    }
+  }
+  return { partnerARD: n2, partnerTurboself: t2, links: s2, homeworks, timetable, classes, raw: e2 };
 };
 var fs = (e2) => ({ name: e2.L, color: e2.couleur });
 var hs = (e2) => ({ name: e2.L, color: e2.couleur });
@@ -22973,91 +23213,167 @@ var Rs = (e2) => {
   return "L" in e2.matiere.V && "0" !== e2.matiere.V.N && (s2 = Oe(e2.matiere.V)), { id: e2.N, date: te(e2.date.V), opened: e2.estLue, shouldParentsJustify: e2.avecARObservation, name: e2.L, kind: e2.genreObservation, sectionID: e2.rubrique.V.N, subject: s2, reason: e2.commentaire };
 };
 var Ts = (e2, s2) => ({ id: e2.N, title: e2.nature.V.L, comments: e2.commentaire, reasons: e2.listeMotifs.V.map((e3) => e3.L), exclusion: e2.estUneExclusion, circumstances: e2.circonstances, circumstancesDocuments: e2.documentsCirconstances.V.map((e3) => ue(e3, s2)), decisionMaker: e2.decideur.V.L, giver: e2.demandeur.V.L, dateGiven: te(e2.dateDemande.V), startDate: te(e2.dateDebut.V), endDate: te(e2.dateFin.V), disallowedAccesses: m(e2.interditAcces.V) });
-var ks = (e2, s2) => ({ id: e2.N, startDate: te(e2.Date.V), endDate: te(e2.DateFin.V), subject: Oe(e2.Matiere.V), haveAssignment: void 0 !== e2.dateTAF, assignmentDeadline: e2.dateTAF?.V && te(e2.dateTAF.V), teachers: e2.listeProfesseurs.V.map((e3) => e3.L), groups: e2.listeGroupes.V.map((e3) => e3.L), backgroundColor: e2.CouleurFond, contents: e2.listeContenus.V.map((e3) => ((e4, s3) => ({ id: e4.N, title: e4.L, description: e4.descriptif.V, category: e4.categorie.V.G, categoryText: e4.categorie.V.L, files: e4.ListePieceJointe.V.map((e5) => ue(e5, s3)), themes: e4.ListeThemes.V.map((e5) => Fe(e5)), educativeValue: e4.parcoursEducatif }))(e3, s2)) });
-var Os = (e2, s2) => s2.ListeCahierDeTextes.V.map((s3) => ks(s3, e2));
+var ks = (e2, s2) => {
+  const startRaw = e2?.Date?.V || e2?.Date;
+  const endRaw = e2?.DateFin?.V || e2?.DateFin || startRaw;
+  const startDate = startRaw ? te(startRaw) : /* @__PURE__ */ new Date();
+  const endDate = endRaw ? te(endRaw) : startDate;
+  const profsRaw = e2?.listeProfesseurs?.V || e2?.listeProfesseurs || [];
+  const groupsRaw = e2?.listeGroupes?.V || e2?.listeGroupes || [];
+  const contentsRaw = e2?.listeContenus?.V || e2?.listeContenus || [];
+  const tafRaw = e2?.ListeTravailAFaire?.V || e2?.ListeTravailAFaire || e2?.listeTravailAFaire?.V || [];
+  return {
+    id: e2?.N,
+    startDate,
+    endDate,
+    subject: Oe(e2?.Matiere?.V || e2?.Matiere || {}),
+    haveAssignment: void 0 !== e2?.dateTAF || (Array.isArray(tafRaw) && tafRaw.length > 0),
+    assignmentDeadline: e2?.dateTAF?.V ? te(e2.dateTAF.V) : void 0,
+    teachers: Array.isArray(profsRaw) ? profsRaw.map((e3) => e3?.L).filter(Boolean) : [],
+    groups: Array.isArray(groupsRaw) ? groupsRaw.map((e3) => e3?.L).filter(Boolean) : [],
+    backgroundColor: e2?.CouleurFond,
+    assignments: Array.isArray(tafRaw) ? tafRaw.map((t) => _e(t, s2)) : [],
+    contents: Array.isArray(contentsRaw) ? contentsRaw.map((e3) => ((e4, s3) => {
+      const pjRaw = e4?.ListePieceJointe?.V || e4?.ListePieceJointe || [];
+      const thRaw = e4?.ListeThemes?.V || e4?.ListeThemes || [];
+      return {
+        id: e4?.N,
+        title: e4?.L ?? "",
+        description: typeof e4?.descriptif === "string" ? e4.descriptif : (e4?.descriptif?.V ?? ""),
+        category: e4?.categorie?.V?.G ?? e4?.categorie?.G ?? 0,
+        categoryText: e4?.categorie?.V?.L ?? e4?.categorie?.L ?? "",
+        files: Array.isArray(pjRaw) ? pjRaw.map((e5) => ue(e5, s3)) : [],
+        themes: Array.isArray(thRaw) ? thRaw.map((e5) => Fe(e5)) : [],
+        educativeValue: e4?.parcoursEducatif
+      };
+    })(e3, s2)) : []
+  };
+};
+var Os = (e2, s2) => {
+  const rawList = s2?.ListeCahierDeTextes?.V || s2?.ListeCahierDeTextes || s2?.listeCahierDeTextes?.V || [];
+  return Array.isArray(rawList) ? rawList.map((s3) => ks(s3, e2)) : [];
+};
 var Fs = (e2, s2) => ({ [e2]: s2, [e2[0].toUpperCase() + e2.substring(1)]: s2 });
 var _s = (e2, s2) => {
-  const t2 = te(e2.DateDuCours.V), n2 = e2.place, i2 = e2.duree;
+  const dateRaw = e2?.DateDuCours?.V || e2?.DateDuCours;
+  const t2 = dateRaw ? te(dateRaw) : /* @__PURE__ */ new Date();
+  const n2 = e2?.place ?? 0, i2 = e2?.duree ?? 1;
   let a2;
-  if ("string" == typeof e2.DateDuCoursFin?.V) a2 = te(e2.DateDuCoursFin.V);
+  if ("string" == typeof e2?.DateDuCoursFin?.V) a2 = te(e2.DateDuCoursFin.V);
+  else if ("string" == typeof e2?.DateDuCoursFin) a2 = te(e2.DateDuCoursFin);
   else {
-    const e3 = (({ instance: { endings: e4 } }, s3) => {
-      s3 > e4.length && (s3 %= e4.length - 1);
-      const t3 = e4[s3], [n3, i3] = t3.split("h").map(Number);
-      return { hours: n3, minutes: i3 };
-    })(s2, n2 % s2.instance.blocksPerDay + i2 - 1);
+    const blocksPerDay = s2.instance?.blocksPerDay || 24;
+    const e3 = (({ instance }, s3) => {
+      const e4 = instance?.endings || [];
+      if (!Array.isArray(e4) || e4.length === 0) {
+        return { hours: Math.min(23, t2.getHours() + 1), minutes: t2.getMinutes() };
+      }
+      if (s3 >= e4.length) s3 = e4.length - 1;
+      if (s3 < 0 || Number.isNaN(s3)) s3 = 0;
+      const t3 = e4[s3];
+      if ("string" != typeof t3 || !t3.includes("h")) {
+        return { hours: Math.min(23, t2.getHours() + 1), minutes: t2.getMinutes() };
+      }
+      const [n3, i3] = t3.split("h").map(Number);
+      return { hours: Number.isNaN(n3) ? t2.getHours() + 1 : n3, minutes: Number.isNaN(i3) ? 0 : i3 };
+    })(s2, n2 % blocksPerDay + i2 - 1);
     a2 = new Date(t2), a2.setHours(e3.hours, e3.minutes);
   }
-  return { id: e2.N, backgroundColor: e2.CouleurFond, notes: e2.memo, startDate: t2, endDate: a2, blockLength: i2, blockPosition: n2, weekNumber: Le(t2, s2.instance.firstMonday) };
+  return { id: e2?.N, backgroundColor: e2?.CouleurFond, notes: e2?.memo, startDate: t2, endDate: a2, blockLength: i2, blockPosition: n2, weekNumber: Le(t2, s2.instance.firstMonday) };
 };
-var Us = (e2, s2) => ({ absences: e2.absences, withCanceledClasses: e2.avecCoursAnnule ?? true, classes: (e2.ListeCours ?? []).map((e3) => ((e4) => "estSortiePedagogique" in e4 && e4.estSortiePedagogique)(e3) ? ((e4, s3) => ({ is: "activity", ..._s(e4, s3), title: e4.motif, attendants: e4.accompagnateurs, resourceTypeName: e4.strGenreRess, resourceValue: e4.strRess }))(e3, s2) : ((e4) => "estRetenue" in e4 && void 0 !== e4.estRetenue)(e3) ? ((e4, s3) => {
-  let t2;
-  const n2 = [], i2 = [], a2 = [];
-  if ("ListeContenus" in e4) for (const s4 of e4.ListeContenus.V) {
-    const e5 = s4.L;
-    if (s4.estHoraire) t2 = e5;
-    else if ("G" in s4) switch (s4.G) {
-      case 3:
-        i2.push(e5);
-        break;
-      case 34:
-        n2.push(e5);
-        break;
-      case 17:
-        a2.push(e5);
-    }
-  }
-  return { is: "detention", ..._s(e4, s3), title: t2, personalNames: n2, teacherNames: i2, classrooms: a2 };
-})(e3, s2) : ((e4, s3) => {
-  const t2 = [], n2 = [], i2 = [], a2 = [], r2 = [];
-  let o2, c2;
-  if (e4.listeVisios) for (const s4 of e4.listeVisios.V) t2.push(s4.url);
-  if (e4.ListeContenus) for (const s4 of e4.ListeContenus.V) switch (s4.G) {
-    case 16:
-      o2 = Oe(s4);
-      break;
-    case 3:
-      n2.push(s4.L);
-      break;
-    case 34:
-      i2.push(s4.L);
-      break;
-    case 17:
-      a2.push(s4.L);
-      break;
-    case 2:
-      r2.push(s4.L);
-  }
-  return e4.AvecCdT && e4.cahierDeTextes && (c2 = e4.cahierDeTextes.V.N), { is: "lesson", ..._s(e4, s3), kind: e4.G, status: e4.Statut, canceled: e4.estAnnule ?? false, exempted: e4.dispenseEleve ?? false, test: e4.cahierDeTextes?.V.estDevoir ?? false, virtualClassrooms: t2, personalNames: i2, teacherNames: n2, classrooms: a2, groupNames: r2, subject: o2, lessonResourceID: c2 };
-})(e3, s2)).sort((e3, s3) => e3.startDate.getTime() - s3.startDate.getTime()) });
+var Us = (e2, s2) => {
+  const rawCours = Array.isArray(e2?.ListeCours) ? e2.ListeCours : (Array.isArray(e2?.ListeCours?.V) ? e2.ListeCours.V : (Array.isArray(e2?.listeCours) ? e2.listeCours : (Array.isArray(e2?.listeCours?.V) ? e2.listeCours.V : [])));
+  return {
+    absences: e2?.absences,
+    withCanceledClasses: e2?.avecCoursAnnule ?? true,
+    classes: rawCours.map((e3) => ((e4) => "estSortiePedagogique" in e4 && e4.estSortiePedagogique)(e3) ? ((e4, s3) => ({ is: "activity", ..._s(e4, s3), title: e4.motif, attendants: e4.accompagnateurs, resourceTypeName: e4.strGenreRess, resourceValue: e4.strRess }))(e3, s2) : ((e4) => "estRetenue" in e4 && void 0 !== e4.estRetenue)(e3) ? ((e4, s3) => {
+      let t2;
+      const n2 = [], i2 = [], a2 = [];
+      const contenusList = e4?.ListeContenus?.V || e4?.ListeContenus || [];
+      if (Array.isArray(contenusList)) for (const s4 of contenusList) {
+        if (!s4) continue;
+        const e5 = s4.L;
+        if (s4.estHoraire) t2 = e5;
+        else if ("G" in s4) switch (s4.G) {
+          case 3:
+            i2.push(e5);
+            break;
+          case 34:
+            n2.push(e5);
+            break;
+          case 17:
+            a2.push(e5);
+            break;
+        }
+      }
+      return { is: "detention", ..._s(e4, s3), title: t2, personalNames: n2, teacherNames: i2, classrooms: a2 };
+    })(e3, s2) : ((e4, s3) => {
+      const t2 = [], n2 = [], i2 = [], a2 = [], r2 = [];
+      let o2, c2;
+      const visiosList = e4?.listeVisios?.V || e4?.listeVisios || [];
+      if (Array.isArray(visiosList)) for (const s4 of visiosList) s4?.url && t2.push(s4.url);
+      const contenusList = e4?.ListeContenus?.V || e4?.ListeContenus || [];
+      if (Array.isArray(contenusList)) for (const s4 of contenusList) {
+        if (!s4) continue;
+        switch (s4.G) {
+          case 16:
+            o2 = Oe(s4);
+            break;
+          case 3:
+            s4.L && n2.push(s4.L);
+            break;
+          case 34:
+            s4.L && i2.push(s4.L);
+            break;
+          case 17:
+            s4.L && a2.push(s4.L);
+            break;
+          case 1:
+          case 2:
+            s4.L && r2.push(s4.L);
+            break;
+        }
+      }
+      return e4?.AvecCdT && e4?.cahierDeTextes && (c2 = e4.cahierDeTextes?.V?.N ?? e4.cahierDeTextes?.N), { is: "lesson", ..._s(e4, s3), kind: e4?.G, status: e4?.Statut, canceled: e4?.estAnnule ?? false, exempted: e4?.dispenseEleve ?? false, test: e4?.cahierDeTextes?.V?.estDevoir ?? e4?.cahierDeTextes?.estDevoir ?? false, virtualClassrooms: t2, personalNames: i2, teacherNames: n2, classrooms: a2, groupNames: r2, subject: o2, lessonResourceID: c2 };
+    })(e3, s2)).sort((e3, s3) => e3.startDate.getTime() - s3.startDate.getTime())
+  };
+};
 var Gs = async (e2, s2 = {}, targetResource = null) => {
   const t2 = W(e2);
   const isStaff = e2.information?.accountKind === M.VIE_SCOLAIRE || e2.information?.accountKind === M.DIRECTION || e2.information?.accountKind === 14 || e2.information?.accountKind === 16;
-  let tabId = s2.onglet ? s2.onglet : (isStaff ? 60 : G.Timetable);
-  let resObj = targetResource;
-  if (!resObj) {
-    if (s2.ressource) {
-      resObj = s2.ressource;
-    } else if (e2.userResource) {
-      resObj = { G: e2.userResource.kind, L: e2.userResource.name, N: e2.userResource.id };
-    } else {
-      resObj = { G: e2.information.accountKind, L: e2.user?.name || "Vie Scolaire", N: 0 };
+  const authTabs = e2.user?.authorizations?.tabs || [];
+
+  let resObj = targetResource || s2.ressource || null;
+  if (!resObj && e2.userResource && e2.userResource.id && e2.userResource.id !== 0 && e2.userResource.id !== "0") {
+    resObj = { G: e2.userResource.kind ?? getDefaultEntityKind(e2.information?.accountKind), L: e2.userResource.name, N: e2.userResource.id };
+  }
+
+  let cleanRes = null;
+  if (resObj) {
+    const gVal = resObj.G ?? resObj.kind ?? 1;
+    const nVal = resObj.N ?? resObj.id;
+    const lVal = resObj.L ?? resObj.name ?? "";
+    if (nVal !== undefined && nVal !== null && nVal !== 0 && nVal !== "0" && nVal !== "") {
+      cleanRes = { G: gVal, N: nVal, L: lVal };
     }
   }
 
-  // Normaliser les propriétés de ressource
-  const cleanRes = { ...resObj };
-  if (cleanRes.kind !== undefined && cleanRes.G === undefined) {
-    cleanRes.G = cleanRes.kind;
+  let tabOrder = [];
+  if (s2.onglet) {
+    tabOrder.push(s2.onglet);
   }
-  if (cleanRes.id !== undefined && cleanRes.N === undefined) {
-    cleanRes.N = cleanRes.id;
+  if (authTabs.includes(16) && !tabOrder.includes(16)) tabOrder.push(16);
+  if (authTabs.includes(60) && !tabOrder.includes(60)) tabOrder.push(60);
+  if (isStaff) {
+    if (!tabOrder.includes(60)) tabOrder.push(60);
+    if (!tabOrder.includes(16)) tabOrder.push(16);
+  } else {
+    if (!tabOrder.includes(16)) tabOrder.push(16);
+    if (!tabOrder.includes(60)) tabOrder.push(60);
   }
-  if (cleanRes.name !== undefined && cleanRes.L === undefined) {
-    cleanRes.L = cleanRes.name;
-  }
+  if (!tabOrder.includes(59)) tabOrder.push(59);
 
-  const makePayload = (curTab) => {
+  const makePayload = (curTab, includeResource) => {
     const payload = {
       estEDTAnnuel: false,
       estEDTPermanence: false,
@@ -23067,23 +23383,28 @@ var Gs = async (e2, s2 = {}, targetResource = null) => {
       avecInfosPrefsGrille: true,
       avecConseilDeClasse: true,
       avecCoursSortiePeda: true,
-      avecDisponibilites: !isStaff,
+      avecDisponibilites: true,
       avecRetenuesEleve: true,
-      ...Fs("ressource", cleanRes),
       ...s2
     };
-    // edt est seulement pour le compte élève personnel sur l'onglet 16
-    if (curTab === 16 && cleanRes.G === 1) {
+    delete payload.onglet;
+    delete payload.ressource;
+    delete payload.Ressource;
+
+    if (includeResource && cleanRes) {
+      Object.assign(payload, Fs("ressource", cleanRes));
+    }
+
+    if (curTab === 16) {
       payload.edt = { G: 16, L: "Emploi du temps" };
     } else {
       delete payload.edt;
     }
-    delete payload.onglet;
     return payload;
   };
 
-  const executeTab = async (curTab) => {
-    const payload = makePayload(curTab);
+  const executeTab = async (curTab, includeResource) => {
+    const payload = makePayload(curTab, includeResource);
     const n2 = new Y(e2, "PageEmploiDuTemps", {
       [t2.signature]: { onglet: curTab },
       [t2.data]: payload
@@ -23092,24 +23413,23 @@ var Gs = async (e2, s2 = {}, targetResource = null) => {
     return Us(a2.data[t2.data], e2);
   };
 
-  try {
-    return await executeTab(tabId);
-  } catch (err) {
-    const msg = String(err?.message || err);
-    if (msg.includes("droits sont insuffisants") || msg.includes("Server Error") || msg.includes("Erreur serveur") || err instanceof C) {
-      const altTab = tabId === 60 ? 16 : 60;
+  let lastErr = null;
+  for (const curTab of tabOrder) {
+    if (cleanRes) {
       try {
-        return await executeTab(altTab);
-      } catch (err2) {
-        try {
-          return await executeTab(59);
-        } catch (err3) {
-          throw err;
-        }
+        return await executeTab(curTab, true);
+      } catch (err) {
+        lastErr = err;
       }
     }
-    throw err;
+    try {
+      return await executeTab(curTab, false);
+    } catch (err2) {
+      lastErr = err2;
+    }
   }
+  if (lastErr) throw lastErr;
+  return { absences: null, withCanceledClasses: true, classes: [] };
 };
 exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.AccountKind = M, exports.AssignmentDifficulty = { None: 0, Easy: 1, Medium: 2, Hard: 3 }, exports.AssignmentReturnKind = P, exports.AttachmentKind = x, exports.AuthenticateError = c, exports.BadCredentialsError = o, exports.BusyPageError = w, exports.DiscussionActionError = d, exports.DiscussionCommand = V, exports.DiscussionFolderKind = { OCEM_Utilisateur: 0, OCEM_Pre_Reception: 1, OCEM_Pre_Archive: 2, OCEM_Pre_Envoye: 3, OCEM_Pre_Brouillon: 4, OCEM_Pre_Poubelle: 5, OCEM_Pre_Signalement: 6, OCEM_Expl_Bleu: 7, OCEM_Expl_Vert: 8, OCEM_Expl_Rouge: 9, OCEM_Pre_CarnetLiaison: 10, OCEM_Pre_Alerte: 11, OCEM_Pre_ContactVS: 12, OCEM_Pre_Conversation: 13, OCEM_Pre_InvisiblePlageDesactivee: 14 }, exports.DiscussionMessagesMissingError = p, exports.DiscussionSendAction = S, exports.DishKind = N, exports.DocumentFileFormat = { UNKNOWN: 0, TEXT: 1, PDF: 2, EXCEL: 3, ARCHIVE: 4, IMAGE: 5, SOUND: 6, VIDEO: 7, DIAPORAMA: 8, GEOGEBRA: 9 }, exports.DocumentKind = I, exports.DoubleAuthClientAction = L, exports.DoubleAuthMode = { MGDA_PasEncoreChoisi: 0, MGDA_Inactive: 1, MGDA_NotificationSeulement: 2, MGDA_SaisieCodePIN: 3 }, exports.DoubleAuthServerAction = R, exports.EntityKind = T, exports.EntityState = k, exports.GradeKind = O, exports.MealKind = F, exports.NewsQuestionKind = _, exports.NewsView = { Reception: 0, Broadcast: 1, Draft: 2, Template: 3 }, exports.NotebookObservationKind = { LogBookIssue: 0, Observation: 1, Encouragement: 2, Other: 3 }, exports.PageUnavailableError = b, exports.RateLimitedError = A, exports.ResourceContentCategory = { NONE: 0, LESSON: 1, CORRECTION: 2, DST: 3, ORAL_INTERROGATION: 4, TD: 5, TP: 6, EVALUATION_COMPETENCES: 7, EPI: 8, AP: 9, VISIO: 12 }, exports.SecurityError = f, exports.SecuritySourceTooLongError = h, exports.ServerSideError = C, exports.SessionAccessKind = U, exports.SessionExpiredError = D, exports.SuspendedIPError = g, exports.TabLocation = G, exports.UnreachableError = v, exports.UploadFailedError = y, exports.UploadSizeError = E, exports.account = async (e2) => {
   const s2 = W(e2), t2 = new Y(e2, "PageInfosPerso", { [s2.signature]: { onglet: G.Account } });
@@ -23131,50 +23451,64 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   await r2.send();
   const o2 = W(e2), c2 = new Y(e2, "SaisieTAFARendreEleve", { [o2.signature]: { onglet: G.Assignments }, [o2.data]: { listeFichiers: [{ E: k.CREATION, G: I.FILE, L: n2, N: Te(), idFichier: r2.id, TAF: { N: s2 } }] } });
   await c2.send();
-}, exports.assignmentsFromIntervals = async (e2, s2, t2) => {
-  const n2 = await Ge(e2, G.Assignments, s2, t2);
+}, exports.assignmentsFromIntervals = async (e2, s2, t2, targetResource = null) => {
+  const n2 = await Ge(e2, G.Assignments, s2, t2, targetResource);
   return Be(e2, n2).filter((e3) => s2 <= e3.deadline && e3.deadline <= t2);
-}, exports.assignmentsFromWeek = async (e2, s2, t2) => {
-  if (e2.information?.accountKind === M.VIE_SCOLAIRE) {
-    try {
-      const home = await exports.homepage(e2);
-      if (home && Array.isArray(home.homeworks)) return home.homeworks;
-    } catch (ign) {}
-    return [];
-  }
-  try {
-    const n2 = await Ue(e2, G.Assignments, s2, t2);
-    return Be(e2, n2);
-  } catch (err) {
-    if (err?.message?.includes("droits sont insuffisants")) {
-      return [];
+}, exports.assignmentsFromWeek = async (e2, s2, t2, targetResource = null) => {
+  const collected = [];
+  const addHw = (hw, fallbackGroups = []) => {
+    if (!hw) return;
+    if ((!hw.themes || hw.themes.length === 0) && fallbackGroups.length > 0) {
+      hw.themes = fallbackGroups.map((g) => ({ name: g }));
     }
+    if (!hw.className && targetResource && (targetResource.L || targetResource.name)) {
+      hw.className = targetResource.L || targetResource.name;
+    }
+    const exists = collected.some((x) =>
+      (x.id && hw.id && String(x.id) === String(hw.id)) ||
+      (x.subject?.name === hw.subject?.name && x.description === hw.description && x.deadline?.getTime?.() === hw.deadline?.getTime?.())
+    );
+    if (!exists) collected.push(hw);
+  };
+
+  // 1. Try Tab 88 (PageCahierDeTexte - Travail à faire)
+  try {
+    const n2 = await Ue(e2, G.Assignments, s2, t2, targetResource);
+    const list = Be(e2, n2);
+    for (const hw of list) addHw(hw);
+  } catch (err) {}
+
+  // 2. Try Tab 89 (PageCahierDeTexte - Contenu des cours + Travail à faire)
+  if (collected.length === 0) {
     try {
-      const cdt = await exports.resourcesFromWeek(e2, s2, t2);
-      const hwList = [];
+      const cdt = await exports.resourcesFromWeek(e2, s2, t2, targetResource);
       for (const item of cdt || []) {
-        if (item.haveAssignment && item.id) {
+        const itemGroups = Array.isArray(item.groups) ? item.groups : [];
+        if (Array.isArray(item.assignments) && item.assignments.length > 0) {
+          for (const hw of item.assignments) addHw(hw, itemGroups);
+        } else if (item.haveAssignment && item.id) {
           try {
             const hws = await exports.resourceAssignments(e2, item.id);
             if (Array.isArray(hws)) {
-              for (const hw of hws) {
-                if (!hw.themes || hw.themes.length === 0) {
-                  hw.themes = (item.groups || []).map((g) => ({ name: g }));
-                }
-                hwList.push(hw);
-              }
+              for (const hw of hws) addHw(hw, itemGroups);
             }
           } catch (ignHw) {}
         }
       }
-      return hwList;
-    } catch (cdtErr) {
-      if (cdtErr?.message?.includes("droits sont insuffisants")) {
-        return [];
-      }
-      throw err;
-    }
+    } catch (cdtErr) {}
   }
+
+  // 3. Fallback to PageAccueil (TAFARendre / TAFEtActivites)
+  if (collected.length === 0) {
+    try {
+      const home = await exports.homepage(e2);
+      if (home && Array.isArray(home.homeworks)) {
+        for (const hw of home.homeworks) addHw(hw);
+      }
+    } catch (ign) {}
+  }
+
+  return collected;
 }, exports.cleanURL = r, exports.clearPresenceInterval = Ve, exports.createSessionHandle = (s2 = e.defaultFetcher) => ({ information: null, instance: null, user: null, queue: new Se(), fetcher: s2, presence: null }), exports.discussionCreateDraft = async (e2, s2, t2, n2 = s2.messages?.defaultReplyMessageID) => {
   await qe(e2, V.brouillon, { id: Te(), content: t2, replyMessageID: n2 }), await He(e2, s2.cache), await ze(e2, s2);
 }, exports.discussionDelete = async (e2, s2) => {
@@ -23225,8 +23559,20 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   const t2 = W(e2), n2 = new Y(e2, "DernieresNotes", { [t2.signature]: { onglet: G.Grades }, [t2.data]: { Periode: ss(s2) } }), i2 = await n2.send();
   return cs(i2.data[t2.data], e2);
 }, exports.homepage = async (e2, s2 = e2.instance.nextBusinessDay) => {
-  const t2 = W(e2), n2 = Le(s2, e2.instance.firstMonday), i2 = us(s2), a2 = new Y(e2, "PageAccueil", { [t2.signature]: { onglet: G.Presence }, [t2.data]: { avecConseilDeClasse: true, dateGrille: { _T: 7, V: i2 }, numeroSemaine: n2, coursNonAssures: { numeroSemaine: n2 }, personnelsAbsents: { numeroSemaine: n2 }, incidents: { numeroSemaine: n2 }, exclusions: { numeroSemaine: n2 }, donneesVS: { numeroSemaine: n2 }, registreAppel: { date: { _T: 7, V: i2 } }, previsionnelAbsServiceAnnexe: { date: { _T: 7, V: i2 } }, donneesProfs: { numeroSemaine: n2 }, EDT: { numeroSemaine: n2 }, TAFARendre: { date: { _T: 7, V: i2 } }, TAFEtActivites: { date: { _T: 7, V: i2 } }, partenaireCDI: { CDI: {} }, tableauDeBord: { date: { _T: 7, V: i2 } }, modificationsEDT: { date: { _T: 7, V: i2 } } } }), r2 = await a2.send();
-  return ms(r2.data[t2.data]);
+  const t2 = W(e2), n2 = Le(s2, e2.instance.firstMonday), i2 = us(s2);
+  const bodyData = { avecConseilDeClasse: true, dateGrille: { _T: 7, V: i2 }, numeroSemaine: n2, coursNonAssures: { numeroSemaine: n2 }, personnelsAbsents: { numeroSemaine: n2 }, incidents: { numeroSemaine: n2 }, exclusions: { numeroSemaine: n2 }, donneesVS: { numeroSemaine: n2 }, registreAppel: { date: { _T: 7, V: i2 } }, previsionnelAbsServiceAnnexe: { date: { _T: 7, V: i2 } }, donneesProfs: { numeroSemaine: n2 }, EDT: { numeroSemaine: n2 }, TAFARendre: { date: { _T: 7, V: i2 } }, TAFEtActivites: { date: { _T: 7, V: i2 } }, partenaireCDI: { CDI: {} }, tableauDeBord: { date: { _T: 7, V: i2 } }, modificationsEDT: { date: { _T: 7, V: i2 } } };
+  let lastErr;
+  for (const tabId of [G.Presence, 1, 8, 16]) {
+    try {
+      const a2 = new Y(e2, "PageAccueil", { [t2.signature]: { onglet: tabId }, [t2.data]: bodyData });
+      const r2 = await a2.send();
+      return ms(r2.data[t2.data], e2);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (lastErr) throw lastErr;
+  return ms({}, e2);
 }, exports.instance = async (s2, t2 = e.defaultFetcher) => {
   s2 = r(s2), s2 += "/infoMobileApp.json?id=0D264427-EEFC-4810-A9E9-346942A862A4";
   const n2 = { url: new URL(s2) }, i2 = await t2(n2);
@@ -23252,21 +23598,8 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   const l2 = De(u2, r2.username, r2.token), d2 = we(e2, u2, l2), p2 = await oe(e2, d2);
   Ae(e2, p2, l2);
   if (Ce(p2)) {
-    if (s2.pin) {
-      try {
-        const savedTok = await securitySaveInternal(e2, { context: { authentication: p2 } }, {
-          pin: s2.pin,
-          deviceName: "LunaVerse ENT",
-          mode: p2.modeSecurisationParDefaut || 3
-        });
-        if (savedTok) p2.jetonConnexionAppliMobile = savedTok;
-      } catch (secErr) {
-        try {
-          await securityCheckPINInternal(e2, s2.pin);
-        } catch (pinErr) {}
-      }
-    }
-    return ge(e2, { token: p2.jetonConnexionAppliMobile, username: u2.login ?? r2.username, deviceUUID: s2.deviceUUID, pin: s2.pin });
+    await resolveDoubleAuthIfNeeded(e2, p2, s2.pin);
+    return ge(e2, { token: p2.jetonConnexionAppliMobile ?? r2.token, username: u2.login ?? r2.username, deviceUUID: s2.deviceUUID, pin: s2.pin });
   }
   return ve(e2, p2, u2, r2.username);
 }, exports.loginToken = he, exports.menus = async (e2, s2 = /* @__PURE__ */ new Date()) => {
@@ -23368,16 +23701,21 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   const t2 = W(e2), n2 = new Y(e2, "SaisieURLPartenaire", { [t2.signature]: { onglet: G.Presence }, [t2.data]: { SSO: s2.sso } });
   return (await n2.send()).data.RapportSaisie.urlSSO.V;
 }, exports.presence = xe, exports.resource = async (e2, s2) => {
-  const t2 = W(e2), n2 = new Y(e2, "donneesContenusCDT", { [t2.signature]: { onglet: G.Resources }, [t2.data]: { cahierDeTextes: { N: s2 } } }), i2 = (await n2.send()).data[t2.data].ListeCahierDeTextes.V[0];
-  return ks(i2, e2);
+  const t2 = W(e2), n2 = new Y(e2, "donneesContenusCDT", { [t2.signature]: { onglet: G.Resources }, [t2.data]: { cahierDeTextes: { N: s2 } } });
+  const raw = (await n2.send()).data[t2.data];
+  const i2 = raw?.ListeCahierDeTextes?.V?.[0] || raw?.ListeCahierDeTextes?.[0];
+  return i2 ? ks(i2, e2) : null;
 }, exports.resourceAssignments = async (e2, s2) => {
   const t2 = W(e2), n2 = new Y(e2, "donneesContenusCDT", { [t2.signature]: { onglet: G.Resources }, [t2.data]: { pourTAF: true, cahierDeTextes: { N: s2 } } });
-  return (await n2.send()).data[t2.data].ListeCahierDeTextes.V[0].ListeTravailAFaire.V.map((s3) => _e(s3, e2));
-}, exports.resourcesFromIntervals = async (e2, s2, t2) => {
-  const n2 = await Ge(e2, G.Resources, s2, t2);
+  const raw = (await n2.send()).data[t2.data];
+  const cdtItem = raw?.ListeCahierDeTextes?.V?.[0] || raw?.ListeCahierDeTextes?.[0];
+  const tafList = cdtItem?.ListeTravailAFaire?.V || cdtItem?.ListeTravailAFaire || raw?.ListeTravauxAFaire?.V || [];
+  return Array.isArray(tafList) ? tafList.map((s3) => _e(s3, e2)) : [];
+}, exports.resourcesFromIntervals = async (e2, s2, t2, targetResource = null) => {
+  const n2 = await Ge(e2, G.Resources, s2, t2, targetResource);
   return Os(e2, n2).filter((e3) => s2 <= e3.endDate && e3.endDate <= t2);
-}, exports.resourcesFromWeek = async (e2, s2, t2) => {
-  const n2 = await Ue(e2, G.Resources, s2, t2);
+}, exports.resourcesFromWeek = async (e2, s2, t2, targetResource = null) => {
+  const n2 = await Ue(e2, G.Resources, s2, t2, targetResource);
   return Os(e2, n2);
 }, exports.securityCheckCustomPassword = async (e2, s2) => {
   const t2 = W(e2), n2 = Q(e2), i2 = new Y(e2, "SecurisationCompteDoubleAuth", { [t2.data]: { action: R.csch_VerifierMotDePassePersonnalise, nouveauMDP: J.encrypt(s2, n2.key, n2.iv) } });

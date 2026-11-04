@@ -3,9 +3,9 @@ import {
   loginQrCode,
   loginToken,
   timetableFromWeek,
-  timetableResources,
-  classesAndGroups,
   assignmentsFromWeek,
+  resourcesFromWeek,
+  resourceAssignments,
   translateToWeekNumber,
   TimetableClassLesson,
   AccountKind,
@@ -284,35 +284,42 @@ export async function syncPronoteData() {
   }
 
   const creds = credsData.value as PronoteCredentials
-  const session = createSessionHandle()
-
-  // Reconnexion avec le jeton mobile permanent
-  let loginRes: any
+  let session = createSessionHandle()
   let effectiveToken = creds.token
-  try {
-    loginRes = await loginToken(session, {
+  const effectiveDeviceUUID = creds.deviceUUID || randomUUID()
+
+  const reconnectSession = async () => {
+    const newSession = createSessionHandle()
+    const res = await loginToken(newSession, {
       url: creds.url,
       kind: (Number(creds.kind) || 14) as AccountKind,
       username: creds.username,
-      token: creds.token,
-      deviceUUID: creds.deviceUUID || randomUUID(),
+      token: effectiveToken,
+      deviceUUID: effectiveDeviceUUID,
       navigatorIdentifier: creds.navigatorIdentifier,
       pin: creds.pin,
     })
-    console.log(`[PronoteSync] Login successful for ${creds.username}, kind=${creds.kind}, url=${creds.url}`)
-    if (loginRes?.token && loginRes.token !== creds.token) {
-      console.log('[PronoteSync] Nouveau jeton mobile renouvelé reçu de Pronote.')
-      effectiveToken = loginRes.token
+    if (res?.token && res.token !== effectiveToken) {
+      effectiveToken = res.token
       await admin.from('server_settings').update({
         value: {
           ...creds,
           token: effectiveToken,
+          deviceUUID: effectiveDeviceUUID,
           last_error: null,
           last_error_at: null,
         },
         updated_at: new Date().toISOString(),
       }).eq('key', 'pronote_credentials')
     }
+    session = newSession
+    return res
+  }
+
+  // Reconnexion avec le jeton mobile permanent
+  try {
+    await reconnectSession()
+    console.log(`[PronoteSync] Login successful for ${creds.username}, kind=${creds.kind}, url=${creds.url}`)
   } catch (err: any) {
     if (
       err?.name === 'RateLimitedError' ||
@@ -359,275 +366,354 @@ export async function syncPronoteData() {
       registeredClasses = (classSetting.value as any).classes
     }
   }
+  if (!registeredClasses.some(c => !['2gt1', '3pm', '2pro1'].includes((c.name || '').toLowerCase()))) {
+    registeredClasses.push({ name: '3eA' })
+  }
 
-  // Calcul des semaines à synchroniser (élargi pour couvrir les cours actuels et à venir)
+  const defaultVisibleClass =
+    registeredClasses.find(c => !['2gt1', '3pm', '2pro1'].includes((c.name || '').toLowerCase()))?.name || '3eA'
+
+  // Calcul des semaines à synchroniser (borné sur le calendrier scolaire Pronote)
   const now = new Date()
-  const currentWeek = translateToWeekNumber(now, session.instance.firstMonday)
+  const maxWeek = session.instance?.lastDate
+    ? Math.max(1, translateToWeekNumber(new Date(session.instance.lastDate), session.instance.firstMonday))
+    : 53
+  const clampWeek = (w: number) => Math.max(1, Math.min(maxWeek, w))
+
+  const rawCurrentWeek = translateToWeekNumber(now, session.instance.firstMonday)
+  const businessDate = session.instance?.nextBusinessDay ? new Date(session.instance.nextBusinessDay) : now
+  const rawBusinessWeek = translateToWeekNumber(businessDate, session.instance.firstMonday)
+
+  const baseWeek = rawCurrentWeek >= 1 && rawCurrentWeek <= maxWeek ? rawCurrentWeek : clampWeek(rawBusinessWeek)
+  const bWeek = clampWeek(rawBusinessWeek)
+
   const weeksToFetch = Array.from(new Set([
-    Math.max(1, currentWeek - 1),
-    currentWeek,
-    currentWeek + 1,
-    currentWeek + 2,
+    clampWeek(baseWeek - 1),
+    baseWeek,
+    clampWeek(baseWeek + 1),
+    clampWeek(baseWeek + 2),
+    bWeek,
+    clampWeek(bWeek + 1),
   ]))
 
   const preparedCourses: any[] = []
   const preparedHomeworks: any[] = []
   const syncLogs: string[] = []
   const syncErrors: string[] = []
+  const lessonResourcesToInspect = new Map<string, string>()
+
+  const isSessionDeadError = (err: any) => {
+    const msg = String(err?.message || err || '').toLowerCase()
+    const name = String(err?.name || '')
+    return (
+      name === 'PageUnavailableError' ||
+      name === 'SessionExpiredError' ||
+      msg.includes('expiré') ||
+      msg.includes("n'a pas répondu") ||
+      msg.includes('indisponible')
+    )
+  }
+
+  const processLesson = (item: any, fallbackClassName = '') => {
+    if (!item || item.is !== 'lesson') return
+    const lesson = item as TimetableClassLesson
+    if (!lesson.startDate || !lesson.endDate) return
+
+    const start = new Date(lesson.startDate)
+    const end = new Date(lesson.endDate)
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return
+
+    const dayOfWeek = start.getDay() // 6 = Samedi, 0 = Dimanche
+    // Strictement Samedi (6) ou Dimanche (0) pour LunaVerse RP
+    if (dayOfWeek !== 6 && dayOfWeek !== 0) return
+
+    let status = 'normal'
+    const lowerStatus = (lesson.status || '').toLowerCase()
+    if (lesson.canceled || lowerStatus.includes('annul')) {
+      status = 'annule'
+    } else if (lowerStatus.includes('absent')) {
+      status = 'prof_absent'
+    } else if (lowerStatus.includes('déplacé') || lowerStatus.includes('deplace')) {
+      status = 'deplace'
+    } else if (lowerStatus.includes('modifi') || lowerStatus.includes('chang') || lowerStatus.includes('remplac')) {
+      status = 'modifie'
+    }
+
+    const rawGroup = lesson.groupNames?.[0] || fallbackClassName || lesson.personalNames?.[0] || ''
+    let targetClass = matchPronoteToEntClass(rawGroup, registeredClasses)
+    if (!targetClass || ['2gt1', '3pm', '2pro1'].includes(targetClass.toLowerCase())) {
+      if (!rawGroup || !['2gt1', '3pm', '2pro1'].includes(rawGroup.toLowerCase().replace(/[^a-z0-9]/g, ''))) {
+        targetClass = defaultVisibleClass
+      }
+    }
+
+    const startTimeStr = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}:00`
+    const endTimeStr = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}:00`
+    const subjectName = (lesson.subject?.name || 'Matière générale').trim()
+
+    if (lesson.lessonResourceID) {
+      lessonResourcesToInspect.set(String(lesson.lessonResourceID), targetClass)
+    }
+
+    const courseObj = {
+      pronote_id: lesson.id ? String(lesson.id) : undefined,
+      target_class: targetClass,
+      subject: subjectName,
+      teacher_name: lesson.teacherNames?.[0] || 'Enseignant',
+      room: lesson.classrooms?.[0] || 'Salle à définir',
+      day_of_week: dayOfWeek,
+      start_time: startTimeStr,
+      end_time: endTimeStr,
+      color: lesson.backgroundColor || '#5865F2',
+      status,
+      status_note: lesson.status || null,
+    }
+
+    const existingIdx = preparedCourses.findIndex(
+      c =>
+        (c.pronote_id && courseObj.pronote_id && c.pronote_id === courseObj.pronote_id) ||
+        (c.target_class === courseObj.target_class &&
+          c.day_of_week === courseObj.day_of_week &&
+          c.start_time === courseObj.start_time)
+    )
+    if (existingIdx >= 0) {
+      preparedCourses[existingIdx] = courseObj
+    } else {
+      preparedCourses.push(courseObj)
+    }
+  }
+
+  const processAssignment = (assign: any, fallbackClassName = '') => {
+    if (!assign) return
+    const deadlineDate = assign.deadline ? new Date(assign.deadline) : new Date()
+    const dueDate = !isNaN(deadlineDate.getTime())
+      ? deadlineDate.toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0]
+
+    const rawGroup = assign.className || assign.themes?.[0]?.name || fallbackClassName || ''
+    let targetClass = matchPronoteToEntClass(rawGroup, registeredClasses)
+    if (
+      !targetClass ||
+      targetClass === 'all' ||
+      targetClass === rawGroup ||
+      ['2gt1', '3pm', '2pro1'].includes(targetClass.toLowerCase())
+    ) {
+      if (!rawGroup || !['2gt1', '3pm', '2pro1'].includes(rawGroup.toLowerCase().replace(/[^a-z0-9]/g, ''))) {
+        targetClass = defaultVisibleClass
+      }
+    }
+
+    const cleanDesc = cleanPronoteHtml(assign.description || '')
+    const firstLine = cleanDesc.split('\n').map(l => l.trim()).find(Boolean) || ''
+    const subjectName = (assign.subject?.name || 'Devoirs').trim()
+    const titleStr = (firstLine || `Travail à faire en ${subjectName}`).slice(0, 80)
+
+    const hwObj = {
+      pronote_id: assign.id ? String(assign.id) : undefined,
+      target_class: targetClass,
+      subject: subjectName,
+      title: titleStr,
+      description: cleanDesc || titleStr,
+      due_date: dueDate,
+    }
+
+    const existingIdx = preparedHomeworks.findIndex(
+      h =>
+        (h.pronote_id && hwObj.pronote_id && h.pronote_id === hwObj.pronote_id) ||
+        (h.target_class === hwObj.target_class &&
+          h.subject === hwObj.subject &&
+          h.due_date === hwObj.due_date &&
+          h.title === hwObj.title)
+    )
+    if (existingIdx >= 0) {
+      preparedHomeworks[existingIdx] = hwObj
+    } else {
+      preparedHomeworks.push(hwObj)
+    }
+  }
 
   const isStaff = Number(creds.kind) === 14 || Number(creds.kind) === 15 || Number(creds.kind) === 16
   let pronoteClassesToFetch: Array<{ id: string | number; name: string; kind: number }> = []
+  const availablePronoteClasses: Array<{ id: string | number; name: string; kind: number }> = []
 
-  if (isStaff) {
-    // 1. Récupérer les classes fournies lors de l'authentification Pronote (session.classes)
-    const rawSessionClasses = (session as any).classes || []
-    const availablePronoteClasses: Array<{ id: string | number; name: string; kind: number }> = []
+  const addAvailableClass = (item: any) => {
+    if (!item) return
+    const id = item.id ?? item.N
+    const name = item.name ?? item.L
+    const kind = item.kind ?? item.G ?? 1
+    if (id !== undefined && id !== null && id !== 0 && id !== '0' && id !== '' && name) {
+      if (!availablePronoteClasses.some(c => String(c.id) === String(id) || c.name === name)) {
+        availablePronoteClasses.push({ id, name, kind })
+      }
+    }
+  }
 
-    for (const item of rawSessionClasses) {
-      if (item && item.id !== undefined && item.name) {
-        availablePronoteClasses.push({
-          id: item.id,
-          name: item.name,
-          kind: item.kind || 1,
+  for (const item of (session as any).classes || []) {
+    addAvailableClass(item)
+  }
+
+  // Consulter PageAccueil une fois au début pour récupérer classes, EDT et devoirs de la semaine d'accueil
+  try {
+    const homeData: any = await homepage(session)
+    if (Array.isArray(homeData?.classes)) {
+      for (const c of homeData.classes) addAvailableClass(c)
+    }
+    if (Array.isArray(homeData?.timetable?.classes)) {
+      for (const item of homeData.timetable.classes) processLesson(item)
+    }
+    if (Array.isArray(homeData?.homeworks)) {
+      for (const hw of homeData.homeworks) processAssignment(hw)
+    }
+  } catch (homeErr: any) {
+    if (isSessionDeadError(homeErr)) {
+      try { await reconnectSession() } catch {}
+    }
+  }
+
+  if (availablePronoteClasses.length > 0) {
+    syncLogs.push(`Pronote: ${availablePronoteClasses.length} classe(s) détectée(s) : ${availablePronoteClasses.map(c => `${c.name} (#${c.id})`).join(', ')}`)
+
+    const clean = (s: string) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '')
+    for (const entClass of registeredClasses) {
+      const entClean = clean(entClass.name)
+      let found = availablePronoteClasses.find(pc => clean(pc.name) === entClean)
+      if (!found) {
+        found = availablePronoteClasses.find(
+          pc =>
+            clean(pc.name).includes(entClean) ||
+            entClean.includes(clean(pc.name)) ||
+            matchPronoteToEntClass(pc.name, registeredClasses) === entClass.name
+        )
+      }
+      if (found && !pronoteClassesToFetch.some(p => String(p.id) === String(found!.id))) {
+        pronoteClassesToFetch.push({
+          id: found.id,
+          name: entClass.name,
+          kind: found.kind || 1,
         })
       }
     }
 
-    // 2. Si aucune classe dans session.classes, tenter via RessourceEDT ou classesAndGroups
-    if (availablePronoteClasses.length === 0) {
-      try {
-        const resEDT = await timetableResources(session)
-        const resList = Array.isArray(resEDT?.listeRessources)
-          ? resEDT.listeRessources
-          : (resEDT?.listeRessources?.V || [])
-
-        for (const group of resList) {
-          const subList = Array.isArray(group?.liste)
-            ? group.liste
-            : (group?.liste?.V || (group?.G === 1 || group?.G === 26 ? [group] : []))
-          for (const item of subList) {
-            if (item && item.N !== undefined && item.L) {
-              availablePronoteClasses.push({
-                id: item.N,
-                name: item.L,
-                kind: item.G || 1,
-              })
-            }
-          }
-        }
-      } catch (resErr: any) {
-        try {
-          const cAndG = await classesAndGroups(session)
-          const cList = Array.isArray(cAndG?.listeClasses) ? cAndG.listeClasses : (cAndG?.listeClasses?.V || [])
-          for (const item of cList) {
-            if (item && item.N !== undefined && item.L) {
-              availablePronoteClasses.push({
-                id: item.N,
-                name: item.L,
-                kind: item.G || 1,
-              })
-            }
-          }
-        } catch (cgErr: any) {}
-      }
-    }
-
-    if (availablePronoteClasses.length > 0) {
-      syncLogs.push(`Pronote: ${availablePronoteClasses.length} classe(s) détectée(s) : ${availablePronoteClasses.map(c => `${c.name} (#${c.id})`).join(', ')}`)
-
-      // Mapper les classes enregistrées dans LunaVerse ENT vers les identifiants numériques réels de Pronote
-      const clean = (s: string) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '')
-      for (const entClass of registeredClasses) {
-        const entClean = clean(entClass.name)
-        let found = availablePronoteClasses.find(pc => clean(pc.name) === entClean)
-        if (!found) {
-          found = availablePronoteClasses.find(pc => clean(pc.name).includes(entClean) || entClean.includes(clean(pc.name)))
-        }
-        if (found) {
-          pronoteClassesToFetch.push({
-            id: found.id,
-            name: entClass.name,
-            kind: found.kind || 1,
-          })
-        }
-      }
-
-      // Si aucune classe n'a été spécifiquement appairée, prendre toutes les classes disponibles de Pronote
+    if (pronoteClassesToFetch.length === 0) {
+      pronoteClassesToFetch = availablePronoteClasses.filter(
+        pc => !['2gt1', '3pm', '2pro1'].includes(pc.name.toLowerCase().replace(/[^a-z0-9]/g, ''))
+      )
       if (pronoteClassesToFetch.length === 0) {
         pronoteClassesToFetch = availablePronoteClasses
       }
-      syncLogs.push(`Classes ciblées pour la consultation EDT : ${pronoteClassesToFetch.map(c => `${c.name} (#${c.id})`).join(', ')}`)
-    } else {
-      const authKeys = Object.keys((session as any).authData || {}).join(', ')
-      syncLogs.push(`Compte ${Number(creds.kind) === 14 ? 'Vie Scolaire' : 'Staff'} connecté (champs: [${authKeys}]). Aucune classe n'a pu être résolue avec les droits de ce profil.`)
-      console.warn('[PronoteSync] Aucune classe avec ID numérique détectée sur le compte Pronote.')
     }
+    syncLogs.push(`Classes ciblées pour la consultation EDT : ${pronoteClassesToFetch.map(c => `${c.name} (#${c.id})`).join(', ')}`)
+  } else if (isStaff) {
+    syncLogs.push(`Compte ${Number(creds.kind) === 14 ? 'Vie Scolaire' : 'Staff'} connecté. Interrogation directe de l'emploi du temps et du cahier de textes.`)
   }
 
   for (const weekNum of weeksToFetch) {
-    if (isStaff && pronoteClassesToFetch.length > 0) {
-      // Pour un compte Vie Scolaire / Direction, interroger l'emploi du temps de chaque classe
+    let weekCoursesReceived = 0
+
+    if (pronoteClassesToFetch.length > 0) {
       for (const pClass of pronoteClassesToFetch) {
-        if (pClass.id === undefined || (typeof pClass.id === 'string' && isNaN(Number(pClass.id)))) {
+        if (pClass.id === undefined || pClass.id === null || pClass.id === 0 || pClass.id === '0' || pClass.id === '') {
           continue
         }
+        const classResource = { G: pClass.kind || 1, N: pClass.id, L: pClass.name }
         try {
-          const classResource = { G: pClass.kind, N: pClass.id, L: pClass.name }
           const timetable = await timetableFromWeek(session, weekNum, classResource)
           const classesCount = timetable?.classes?.length || 0
           if (classesCount > 0) {
+            weekCoursesReceived += classesCount
             syncLogs.push(`Semaine ${weekNum} (${pClass.name}): ${classesCount} cours reçus de Pronote`)
           }
-
           for (const item of timetable?.classes || []) {
-            if (item.is !== 'lesson') continue
-            const lesson = item as TimetableClassLesson
-
-            const start = new Date(lesson.startDate)
-            const end = new Date(lesson.endDate)
-            const dayOfWeek = start.getDay() // 6 = Samedi, 0 = Dimanche
-
-            // Strictement Samedi (6) ou Dimanche (0) pour LunaVerse RP
-            if (dayOfWeek !== 6 && dayOfWeek !== 0) continue
-
-            // Statut du cours
-            let status = 'normal'
-            if (lesson.canceled) {
-              status = 'annule'
-            } else if (lesson.status?.toLowerCase().includes('absent')) {
-              status = 'prof_absent'
-            } else if (
-              lesson.status?.toLowerCase().includes('déplacé') ||
-              lesson.status?.toLowerCase().includes('deplace')
-            ) {
-              status = 'deplace'
-            } else if (lesson.status?.toLowerCase().includes('modifi')) {
-              status = 'modifie'
-            }
-
-            const rawGroup = lesson.groupNames?.[0] || lesson.personalNames?.[0] || pClass.name
-            const targetClass = matchPronoteToEntClass(rawGroup, registeredClasses)
-
-            const startTimeStr = `${String(start.getHours()).padStart(2, '0')}:${String(
-              start.getMinutes()
-            ).padStart(2, '0')}:00`
-            const endTimeStr = `${String(end.getHours()).padStart(2, '0')}:${String(
-              end.getMinutes()
-            ).padStart(2, '0')}:00`
-
-            preparedCourses.push({
-              pronote_id: lesson.id ? String(lesson.id) : undefined,
-              target_class: targetClass,
-              subject: lesson.subject?.name || 'Matière générale',
-              teacher_name: lesson.teacherNames?.[0] || 'Enseignant',
-              room: lesson.classrooms?.[0] || 'Salle à définir',
-              day_of_week: dayOfWeek,
-              start_time: startTimeStr,
-              end_time: endTimeStr,
-              color: lesson.backgroundColor || '#5865F2',
-              status,
-              status_note: lesson.status || null,
-            })
+            processLesson(item, pClass.name)
           }
         } catch (errClassWeek: any) {
+          if (isSessionDeadError(errClassWeek)) {
+            try { await reconnectSession() } catch {}
+          }
           const errMsg = `Erreur EDT semaine ${weekNum} (classe ${pClass.name}): ${errClassWeek?.message || errClassWeek}`
           syncErrors.push(errMsg)
           console.warn(`[PronoteSync] ${errMsg}`)
         }
-      }
-    } else {
-      // Compte élève ou enseignant standard
-      try {
-        const timetable = await timetableFromWeek(session, weekNum)
-        const classesCount = timetable?.classes?.length || 0
-        syncLogs.push(`Semaine ${weekNum}: ${classesCount} cours bruts reçus de Pronote`)
 
-        for (const item of timetable.classes || []) {
-          if (item.is !== 'lesson') continue
-          const lesson = item as TimetableClassLesson
-
-          const start = new Date(lesson.startDate)
-          const end = new Date(lesson.endDate)
-          const dayOfWeek = start.getDay() // 6 = Samedi, 0 = Dimanche
-
-          if (dayOfWeek !== 6 && dayOfWeek !== 0) continue
-
-          let status = 'normal'
-          if (lesson.canceled) {
-            status = 'annule'
-          } else if (lesson.status?.toLowerCase().includes('absent')) {
-            status = 'prof_absent'
-          } else if (
-            lesson.status?.toLowerCase().includes('déplacé') ||
-            lesson.status?.toLowerCase().includes('deplace')
-          ) {
-            status = 'deplace'
-          } else if (lesson.status?.toLowerCase().includes('modifi')) {
-            status = 'modifie'
+        // Tenter également les devoirs pour cette classe
+        try {
+          const classAssignments = await (assignmentsFromWeek as any)(session, weekNum, undefined, classResource)
+          if (Array.isArray(classAssignments) && classAssignments.length > 0) {
+            syncLogs.push(`Semaine ${weekNum} (${pClass.name}): ${classAssignments.length} devoir(s) reçu(s)`)
+            for (const assign of classAssignments) {
+              processAssignment(assign, pClass.name)
+            }
           }
-
-          const rawGroup = lesson.groupNames?.[0] || lesson.personalNames?.[0] || ''
-          const targetClass = matchPronoteToEntClass(rawGroup, registeredClasses)
-
-          const startTimeStr = `${String(start.getHours()).padStart(2, '0')}:${String(
-            start.getMinutes()
-          ).padStart(2, '0')}:00`
-          const endTimeStr = `${String(end.getHours()).padStart(2, '0')}:${String(
-            end.getMinutes()
-          ).padStart(2, '0')}:00`
-
-          preparedCourses.push({
-            pronote_id: lesson.id ? String(lesson.id) : undefined,
-            target_class: targetClass,
-            subject: lesson.subject?.name || 'Matière générale',
-            teacher_name: lesson.teacherNames?.[0] || 'Enseignant',
-            room: lesson.classrooms?.[0] || 'Salle à définir',
-            day_of_week: dayOfWeek,
-            start_time: startTimeStr,
-            end_time: endTimeStr,
-            color: lesson.backgroundColor || '#5865F2',
-            status,
-            status_note: lesson.status || null,
-          })
+        } catch (errClassHw: any) {
+          if (isSessionDeadError(errClassHw)) {
+            try { await reconnectSession() } catch {}
+          }
         }
-      } catch (errWeek: any) {
-        const errMsg = `Erreur EDT semaine ${weekNum}: ${errWeek?.message || errWeek}`
-        syncErrors.push(errMsg)
-        console.warn(`[PronoteSync] ${errMsg}`)
       }
     }
 
+    // Fallback ou compte Élève/Enseignant (ou si la requête par classe n'a renvoyé aucun cours)
+    if (pronoteClassesToFetch.length === 0 || weekCoursesReceived === 0) {
+      try {
+        const timetable = await timetableFromWeek(session, weekNum)
+        const classesCount = timetable?.classes?.length || 0
+        if (classesCount > 0) {
+          syncLogs.push(`Semaine ${weekNum}: ${classesCount} cours reçus de Pronote`)
+        }
+        for (const item of timetable?.classes || []) {
+          processLesson(item)
+        }
+      } catch (errWeek: any) {
+        if (isSessionDeadError(errWeek)) {
+          try { await reconnectSession() } catch {}
+        }
+        if (pronoteClassesToFetch.length === 0) {
+          const errMsg = `Erreur EDT semaine ${weekNum}: ${errWeek?.message || errWeek}`
+          syncErrors.push(errMsg)
+          console.warn(`[PronoteSync] ${errMsg}`)
+        }
+      }
+    }
+
+    // Récupération globale des devoirs de la semaine
     try {
       const assignments = await assignmentsFromWeek(session, weekNum)
       const hwCount = assignments?.length || 0
       if (hwCount > 0) {
-        syncLogs.push(`Semaine ${weekNum}: ${hwCount} devoirs bruts reçus de Pronote`)
+        syncLogs.push(`Semaine ${weekNum}: ${hwCount} devoir(s) reçu(s) de Pronote`)
       }
-
       for (const assign of assignments || []) {
-        if (!assign.deadline) continue
-        const dueDate = new Date(assign.deadline).toISOString().split('T')[0]
-        const rawGroup = assign.themes?.[0]?.name || ''
-        let targetClass = matchPronoteToEntClass(rawGroup, registeredClasses)
-        if (targetClass === 'all' || targetClass === rawGroup) {
-          const defaultClass = registeredClasses.find(c => !['2gt1', '3pm', '2pro1'].includes(c.name.toLowerCase()))?.name || '3eA'
-          targetClass = defaultClass
-        }
-
-        preparedHomeworks.push({
-          pronote_id: assign.id ? String(assign.id) : undefined,
-          target_class: targetClass,
-          subject: assign.subject?.name || 'Devoirs',
-          title: assign.description?.slice(0, 80) || 'Devoir Pronote',
-          description: assign.description || '',
-          due_date: dueDate,
-        })
+        processAssignment(assign)
       }
     } catch (errHw: any) {
+      if (isSessionDeadError(errHw)) {
+        try { await reconnectSession() } catch {}
+      }
       if (!isStaff) {
         const errMsg = `Erreur devoirs semaine ${weekNum}: ${errHw?.message || errHw}`
         syncErrors.push(errMsg)
         console.warn(`[PronoteSync] ${errMsg}`)
+      }
+    }
+  }
+
+  // Inspecter les cahiers de textes attachés directement aux cours du week-end (lesson.lessonResourceID)
+  if (lessonResourcesToInspect.size > 0) {
+    let inspectedCount = 0
+    for (const [resId, clsName] of Array.from(lessonResourcesToInspect.entries())) {
+      if (inspectedCount >= 20) break
+      inspectedCount++
+      try {
+        const hws = await resourceAssignments(session, resId)
+        if (Array.isArray(hws) && hws.length > 0) {
+          for (const hw of hws) {
+            processAssignment(hw, clsName)
+          }
+        }
+      } catch (resHwErr: any) {
+        if (isSessionDeadError(resHwErr)) {
+          try { await reconnectSession() } catch {}
+        }
       }
     }
   }
@@ -942,14 +1028,14 @@ async function sendDiscordNewsNotification({
 
   // 1. Insertion / Upsert des cours
   for (const item of preparedCourses) {
-    let existing = null
+    let existing: any = null
     if (item.pronote_id) {
       const { data } = await admin
         .from('timetable_courses')
         .select('*')
         .eq('pronote_id', item.pronote_id)
-        .maybeSingle()
-      existing = data
+        .limit(1)
+      existing = data?.[0] || null
     }
     if (!existing) {
       const { data } = await admin
@@ -958,8 +1044,8 @@ async function sendDiscordNewsNotification({
         .eq('target_class', item.target_class)
         .eq('day_of_week', item.day_of_week)
         .eq('start_time', item.start_time)
-        .maybeSingle()
-      existing = data
+        .limit(1)
+      existing = data?.[0] || null
     }
 
     if (existing) {
@@ -968,12 +1054,13 @@ async function sendDiscordNewsNotification({
       const hasTeacherChanged = existing.teacher_name !== item.teacher_name
       const hasChanged = hasStatusChanged || hasRoomChanged || hasTeacherChanged
 
-      await admin
+      const { error: updErr } = await admin
         .from('timetable_courses')
         .update({
           subject: item.subject,
           teacher_name: item.teacher_name,
           room: item.room,
+          end_time: item.end_time,
           color: item.color,
           status: item.status,
           status_note: item.status_note,
@@ -981,6 +1068,22 @@ async function sendDiscordNewsNotification({
           updated_at: new Date().toISOString(),
         })
         .eq('id', existing.id)
+
+      if (updErr) {
+        await admin
+          .from('timetable_courses')
+          .update({
+            subject: item.subject,
+            teacher_name: item.teacher_name,
+            room: item.room,
+            end_time: item.end_time,
+            color: item.color,
+            status: item.status,
+            status_note: item.status_note,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existing.id)
+      }
       results.updatedCourses++
 
       // Si un changement est survenu sur Pronote, alerter immédiatement le salon Discord de la classe
@@ -1031,7 +1134,7 @@ async function sendDiscordNewsNotification({
         }
       }
     } else {
-      await admin.from('timetable_courses').insert([
+      const { error: insErr } = await admin.from('timetable_courses').insert([
         {
           target_class: item.target_class,
           subject: item.subject,
@@ -1046,6 +1149,22 @@ async function sendDiscordNewsNotification({
           pronote_id: item.pronote_id,
         },
       ])
+      if (insErr) {
+        await admin.from('timetable_courses').insert([
+          {
+            target_class: item.target_class,
+            subject: item.subject,
+            teacher_name: item.teacher_name,
+            room: item.room,
+            day_of_week: item.day_of_week,
+            start_time: item.start_time,
+            end_time: item.end_time,
+            color: item.color,
+            status: item.status,
+            status_note: item.status_note,
+          },
+        ])
+      }
       results.updatedCourses++
 
       // Si le cours nouvellement importé est déjà annulé ou modifié
@@ -1085,18 +1204,29 @@ async function sendDiscordNewsNotification({
 
   // 2. Insertion / Upsert des devoirs
   for (const hw of preparedHomeworks) {
-    let existingHw = null
+    let existingHw: any = null
     if (hw.pronote_id) {
       const { data } = await admin
         .from('homeworks')
         .select('id')
         .eq('pronote_id', hw.pronote_id)
-        .maybeSingle()
-      existingHw = data
+        .limit(1)
+      existingHw = data?.[0] || null
+    }
+    if (!existingHw) {
+      const { data } = await admin
+        .from('homeworks')
+        .select('id')
+        .eq('target_class', hw.target_class)
+        .eq('subject', hw.subject)
+        .eq('due_date', hw.due_date)
+        .eq('title', hw.title)
+        .limit(1)
+      existingHw = data?.[0] || null
     }
 
     if (existingHw) {
-      await admin
+      const { error: updHwErr } = await admin
         .from('homeworks')
         .update({
           subject: hw.subject,
@@ -1104,11 +1234,25 @@ async function sendDiscordNewsNotification({
           description: hw.description,
           due_date: hw.due_date,
           target_class: hw.target_class,
+          pronote_id: hw.pronote_id,
         })
         .eq('id', existingHw.id)
+
+      if (updHwErr) {
+        await admin
+          .from('homeworks')
+          .update({
+            subject: hw.subject,
+            title: hw.title,
+            description: hw.description,
+            due_date: hw.due_date,
+            target_class: hw.target_class,
+          })
+          .eq('id', existingHw.id)
+      }
       results.updatedHomeworks++
     } else {
-      await admin.from('homeworks').insert([
+      const { error: insHwErr } = await admin.from('homeworks').insert([
         {
           target_class: hw.target_class,
           subject: hw.subject,
@@ -1118,6 +1262,17 @@ async function sendDiscordNewsNotification({
           pronote_id: hw.pronote_id,
         },
       ])
+      if (insHwErr) {
+        await admin.from('homeworks').insert([
+          {
+            target_class: hw.target_class,
+            subject: hw.subject,
+            title: hw.title,
+            description: hw.description,
+            due_date: hw.due_date,
+          },
+        ])
+      }
       results.updatedHomeworks++
 
       // Alerte Discord pour le nouveau devoir !
@@ -1149,6 +1304,35 @@ async function sendDiscordNewsNotification({
         if (sent) results.alertsSent++
       }
     }
+  }
+
+  // Sauvegarder un miroir dans server_settings pour garantir l'affichage même si les tables SQL ont un souci de migration
+  if (preparedCourses.length > 0) {
+    try {
+      const mirroredCourses = preparedCourses.map((c, idx) => ({
+        id: c.pronote_id || `pronote-course-${idx}-${c.day_of_week}-${c.start_time}`,
+        ...c,
+      }))
+      await admin.from('server_settings').upsert({
+        key: 'pronote_synced_courses',
+        value: mirroredCourses,
+        updated_at: new Date().toISOString(),
+      })
+    } catch {}
+  }
+
+  if (preparedHomeworks.length > 0) {
+    try {
+      const mirroredHomeworks = preparedHomeworks.map((h, idx) => ({
+        id: h.pronote_id || `pronote-hw-${idx}-${h.due_date}`,
+        ...h,
+      }))
+      await admin.from('server_settings').upsert({
+        key: 'pronote_synced_homeworks',
+        value: mirroredHomeworks,
+        updated_at: new Date().toISOString(),
+      })
+    } catch {}
   }
 
   // 3. Récupération et synchronisation des Informations / Annonces / Sondages Pronote

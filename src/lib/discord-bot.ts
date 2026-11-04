@@ -202,7 +202,7 @@ const commands = [
   new SlashCommandBuilder()
     .setName('frigo')
     .setDescription('Ouvrir le frigo de la maison (Doit être dans un salon de maison)'),
-    
+
   new SlashCommandBuilder()
     .setName('four')
     .setDescription('Utiliser le four de la maison (Doit être dans un salon de maison)'),
@@ -471,50 +471,50 @@ client.on('ready', async () => {
   // ── Auto-salary cron: runs every minute, triggers on Monday at midnight ──────────
   setInterval(async () => {
     const now = new Date()
-    
+
     // ── Auto-salary cron: Monday = 1, 00:00–00:01
     if (now.getDay() === 1 && now.getHours() === 0 && now.getMinutes() <= 1) {
       console.log('💳 Distributing weekly salaries...')
-    try {
-      // Get all profiles that haven't received salary in 6+ days
-      const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 3600 * 1000)
-      const { data: profiles } = await supabase
-        .from('profiles')
-        .select('id, username, balance, last_salary')
-        .or(`last_salary.is.null,last_salary.lt.${sixDaysAgo.toISOString()}`)
+      try {
+        // Get all profiles that haven't received salary in 6+ days
+        const sixDaysAgo = new Date(now.getTime() - 6 * 24 * 3600 * 1000)
+        const { data: profiles } = await supabase
+          .from('profiles')
+          .select('id, username, balance, last_salary')
+          .or(`last_salary.is.null,last_salary.lt.${sixDaysAgo.toISOString()}`)
 
-      for (const profile of (profiles || [])) {
-        const { data: userRoles } = await supabase
-          .from('user_roles')
-          .select('role:roles(salary_amount, pocket_money, name)')
-          .eq('user_id', profile.id)
+        for (const profile of (profiles || [])) {
+          const { data: userRoles } = await supabase
+            .from('user_roles')
+            .select('role:roles(salary_amount, pocket_money, name)')
+            .eq('user_id', profile.id)
 
-        let total = 0
-        for (const ur of (userRoles || [])) {
-          const role = (ur as any).role
-          if (!role) continue
-          total += Number(role.salary_amount || 0) + Number(role.pocket_money || 0)
+          let total = 0
+          for (const ur of (userRoles || [])) {
+            const role = (ur as any).role
+            if (!role) continue
+            total += Number(role.salary_amount || 0) + Number(role.pocket_money || 0)
+          }
+
+          if (total <= 0) continue
+
+          await supabase.from('profiles').update({
+            balance: Number(profile.balance) + total,
+            last_salary: now.toISOString()
+          }).eq('id', profile.id)
+
+          await supabase.from('transactions').insert([{
+            from_user_id: null, to_user_id: profile.id,
+            amount: total, type: 'salary',
+            description: 'Salaire hebdomadaire automatique (Lundi)'
+          }])
+
+          console.log(`  → ${profile.username}: +${total}€`)
         }
-
-        if (total <= 0) continue
-
-        await supabase.from('profiles').update({
-          balance: Number(profile.balance) + total,
-          last_salary: now.toISOString()
-        }).eq('id', profile.id)
-
-        await supabase.from('transactions').insert([{
-          from_user_id: null, to_user_id: profile.id,
-          amount: total, type: 'salary',
-          description: 'Salaire hebdomadaire automatique (Lundi)'
-        }])
-
-        console.log(`  → ${profile.username}: +${total}€`)
+        console.log(`✅ Salary distribution done for ${(profiles || []).length} user(s).`)
+      } catch (err) {
+        console.error('❌ Salary cron error:', err)
       }
-      console.log(`✅ Salary distribution done for ${(profiles || []).length} user(s).`)
-    } catch (err) {
-      console.error('❌ Salary cron error:', err)
-    }
     } // End of Salary Cron
     // ── Salary Reminder J-5 (Wednesday noon) ──
     if (now.getDay() === 3 && now.getHours() === 12 && now.getMinutes() === 0) {
@@ -570,12 +570,12 @@ client.on('ready', async () => {
           }
 
           // Apply updates
-          await supabase.from('profiles').update({ 
-            hunger: h, 
-            thirst: t, 
-            fatigue: f, 
-            hygiene: y, 
-            health: s 
+          await supabase.from('profiles').update({
+            hunger: h,
+            thirst: t,
+            fatigue: f,
+            hygiene: y,
+            health: s
           }).eq('id', p.id);
 
         }
@@ -588,7 +588,7 @@ client.on('ready', async () => {
       for (const p of profiles || []) {
         const last = p.last_daily ? new Date(p.last_daily) : new Date(0)
         const diff = (now.getTime() - last.getTime()) / (1000 * 60 * 60)
-        
+
         // Only remind exactly at 24h and 48h to avoid spamming every minute
         if (Math.floor(diff) === 24 && now.getMinutes() === 0) {
           const embed = new EmbedBuilder().setTitle('🎁 Récompense Quotidienne Disponible !').setColor(BLURPLE)
@@ -599,7 +599,7 @@ client.on('ready', async () => {
           await sendDM(p.id, embed, [row])
         }
       }
-    } catch {}
+    } catch { }
 
     // ── Notification Auto-cleanup (Every day at midnight) ──
     if (now.getHours() === 0 && now.getMinutes() === 0) {
@@ -622,7 +622,7 @@ client.on('ready', async () => {
         .from('transactions')
         .select('*, from_user:profiles!from_user_id(username, nickname_rp)')
         .like('description', 'PENDING:%')
-      
+
       for (const tx of pendingTxs || []) {
         const createdDate = new Date(tx.created_at)
         const now = new Date()
@@ -633,11 +633,11 @@ client.on('ready', async () => {
             if (recipient) {
               const newBalance = Math.round((recipient.balance + tx.amount) * 100) / 100
               await supabase.from('profiles').update({ balance: newBalance }).eq('id', tx.to_user_id)
-              
+
               // Mark as completed
               const cleanDesc = tx.description.replace('PENDING: ', '')
               await supabase.from('transactions').update({ description: cleanDesc }).eq('id', tx.id)
-              
+
               // Notify recipient
               const senderName = tx.from_user?.nickname_rp || tx.from_user?.username || 'Un utilisateur'
               const embed = new EmbedBuilder()
@@ -645,7 +645,7 @@ client.on('ready', async () => {
                 .setColor(0x57F287) // Success Green
                 .setDescription(`**${senderName}** vous a envoyé **${tx.amount}€** via virement bancaire.`)
                 .setTimestamp()
-              
+
               await sendDM(tx.to_user_id, embed)
               console.log(`✅ Processed pending transfer: ${tx.id} (${tx.amount}€ to ${recipient.username})`)
             }
@@ -767,7 +767,7 @@ client.on('ready', async () => {
             await (channel as any).send({ content: roleMention, embeds: [embed] }).catch(() => null)
           }
         }
-        
+
         await supabase.from('course_announcements').update({ status: 'sent' }).eq('id', ann.id)
       }
     } catch (err) {
@@ -799,314 +799,314 @@ client.on('ready', async () => {
   client.guilds.cache.forEach(g => console.log(`   → ${g.name} (${g.id})`))
   console.log(`📡 Listening for social activity...`)
 
-    supabase
-      .channel('ent-global-sync')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, async (payload: any) => {
-        try {
-          const profile = payload.new
-          if (profile.discord_id) {
-            console.log(`🆕 New profile detected for Discord ID ${profile.discord_id}, attempting sync...`)
-            for (const guild of Array.from(client.guilds.cache.values())) {
-              const member = await guild.members.fetch(profile.discord_id).catch(() => null)
-              if (member) {
-                await syncMember(member)
-                break
-              }
-            }
-          }
-        } catch (err) { console.error('profile sync fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comments' }, async (payload: any) => {
-        try {
-          const comment = payload.new
-          const { data: post } = await supabase.from('posts').select('user_id').eq('id', comment.post_id).single()
-          if (!post) return
-
-          if (post.user_id !== comment.user_id) {
-            const { data: cUser } = await supabase.from('profiles').select('username').eq('id', comment.user_id).single()
-            const embed = new EmbedBuilder().setTitle('💬 Nouveau Commentaire').setColor(BLURPLE)
-              .setDescription(`**${cUser?.username || 'Anonyme'}** a commenté votre post.\n\n_"${comment.content}"_`)
-              .setTimestamp()
-            await sendDM(post.user_id, embed)
-          }
-        } catch (err) { console.error('social comment relay fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'likes' }, async (payload: any) => {
-        try {
-          const like = payload.new
-          const { data: post } = await supabase.from('posts').select('user_id').eq('id', like.post_id).single()
-          if (post && post.user_id !== like.user_id) {
-            const { data: lUser } = await supabase.from('profiles').select('username').eq('id', like.user_id).single()
-            const embed = new EmbedBuilder().setTitle('❤️ Nouveau Like').setColor(ERROR)
-              .setDescription(`**${lUser?.username || 'Quelqu\'un'}** a aimé votre post !`)
-              .setTimestamp()
-            await sendDM(post.user_id, embed)
-          }
-        } catch (err) { console.error('like relay fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload: any) => {
-        try {
-          const msg = payload.new
-          const { data: sender } = await supabase.from('profiles').select('username').eq('id', msg.sender_id).maybeSingle()
-          const embed = new EmbedBuilder().setTitle('💬 Nouveau Message Privé').setColor(BLURPLE)
-            .setDescription(`Vous avez reçu un message de **${sender?.username || 'Inconnu'}** sur l'ENT.`)
-          await sendDM(msg.receiver_id, embed)
-        } catch (err) { console.error('msg relay fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friends' }, async (payload: any) => {
-        try {
-          const rel = payload.new
-          if (rel.status === 'pending') {
-            const { data: sender } = await supabase.from('profiles').select('username').eq('id', rel.user1_id).maybeSingle()
-            const embed = new EmbedBuilder().setTitle('🫂 Demande d\'ami').setColor(SUCCESS)
-              .setDescription(`**${sender?.username || 'Quelqu\'un'}** souhaite devenir votre ami sur l'ENT.`)
-            const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-              new ButtonBuilder().setCustomId(`friend_accept|${rel.id}`).setLabel('Accepter').setStyle(ButtonStyle.Success),
-              new ButtonBuilder().setCustomId(`friend_decline|${rel.id}`).setLabel('Refuser').setStyle(ButtonStyle.Danger)
-            )
-            await sendDM(rel.user2_id, embed, [row])
-          }
-        } catch (err) { console.error('friend relay fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, async (payload: any) => {
-        try {
-          const tx = payload.new
-          let embed = null
-          if (tx.type === 'tax') {
-            embed = new EmbedBuilder().setTitle('💸 Taxe Prélevée').setColor(ERROR)
-              .setDescription(`Un prélèvement de **${tx.amount}€** a été effectué pour vos taxes.\n_Motif: ${tx.description}_`)
-          } else if (tx.type === 'salary') {
-            embed = new EmbedBuilder().setTitle('💰 Salaire Reçu').setColor(SUCCESS)
-              .setDescription(`Votre salaire de **${tx.amount}€** a été versé !`)
-          } else if (tx.type === 'daily') {
-            embed = new EmbedBuilder().setTitle('📅 Récompense Quotidienne').setColor(BLURPLE)
-              .setDescription(`Vouz avez récupéré vos **${tx.amount}€** quotidiens !`)
-          } else if (tx.type === 'casino') {
-            const isWin = tx.description.toLowerCase().includes('gagné')
-            embed = new EmbedBuilder().setTitle(isWin ? '🎰 Casino : VICTOIRE !' : '🎰 Casino : PERDU').setColor(isWin ? SUCCESS : ERROR)
-              .setDescription(`Résultat : **${tx.description}**`)
-          } else if (tx.type === 'transfer' && tx.to_user_id) {
-            const { data: sender } = await supabase.from('profiles').select('username').eq('id', tx.from_user_id).maybeSingle()
-            embed = new EmbedBuilder().setTitle('💸 Argent reçu !').setColor(SUCCESS)
-              .setDescription(`**${sender?.username || 'Un utilisateur'}** vous a envoyé **${tx.amount}€**.\n_Motif: ${tx.description || 'Non précisé'}_`)
-          } else if (tx.type === 'canteen') {
-            embed = new EmbedBuilder().setTitle('🍱 Cantine LunaVerse').setColor(0xF97316)
-              .setDescription(`Transaction : **${tx.amount}€**\n_Détails: ${tx.description}_`)
-          }
-          if (embed && tx.to_user_id) await sendDM(tx.to_user_id, embed)
-          else if (embed && tx.from_user_id && tx.type === 'tax') await sendDM(tx.from_user_id, embed)
-        } catch (err) { console.error('tx relay fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dating_swipes' }, async (payload: any) => {
-        try {
-          const swipe = payload.new
-          if (!swipe.liked) return
-          const { data: mutual } = await supabase.from('dating_swipes').select('id').eq('swiper_id', swipe.swiped_id).eq('swiped_id', swipe.swiper_id).eq('liked', true).single()
-          if (mutual) {
-            const embed = new EmbedBuilder().setTitle('💘 Nouveau Match !').setColor(0xFF69B4)
-              .setDescription('C\'est un match ! Vous et un autre utilisateur vous plaisez mutuellement.')
-            await sendDM(swipe.swiper_id, embed)
-            await sendDM(swipe.swiped_id, embed)
-          }
-        } catch (err) { console.error('dating relay fail', err) }
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'canteen_menus' }, async () => {
-        try { await updateCanteenMenuMessage() } catch (err) { console.error('canteen sync fail', err) }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'timetable_courses' }, async (payload: any) => {
-        try {
-          const n = payload.new
-          const o = payload.old
-          // Si le statut a changé ou si la salle a changé
-          if (n && o && (n.status !== o.status || n.room !== o.room)) {
-            const rawClasses = await getServerSetting('rp_classes', [])
-            let classes: any[] = []
-            if (Array.isArray(rawClasses)) {
-              classes = rawClasses.map((c: any) => typeof c === 'string' ? { name: c, roleId: '', channelId: '' } : c)
-            } else if (typeof rawClasses === 'object' && Array.isArray((rawClasses as any)?.classes)) {
-              classes = (rawClasses as any).classes
-            }
-            const found = classes.find((c: any) => c.name?.toLowerCase().trim() === n.target_class?.toLowerCase().trim())
-            const channelId = found?.channelId ? String(found.channelId).trim().replace(/[<#>]/g, '') : null
-            if (channelId) {
-              const channel = client.channels.cache.get(channelId)
-              if (channel && channel.isTextBased()) {
-                const roleMention = found?.roleId ? `<@&${String(found.roleId).trim().replace(/[<@&>]/g, '')}>` : ''
-                const dayName = n.day_of_week === 6 ? 'Samedi' : 'Dimanche'
-                const startStr = n.start_time?.slice(0, 5)
-                const endStr = n.end_time?.slice(0, 5)
-
-                let embed
-                if (n.status === 'annule' || n.status === 'prof_absent') {
-                  embed = new EmbedBuilder()
-                    .setTitle(`🚫 ALERTE : COURS ANNULÉ (${n.subject.toUpperCase()})`)
-                    .setColor(0xED4245)
-                    .setDescription(`⚠️ **Le cours du ${dayName} (${startStr} - ${endStr}) est ANNULÉ !**\n\n**Motif :** ${n.status_note || (n.status === 'prof_absent' ? 'Professeur absent' : 'Cours annulé')}`)
-                    .setFooter({ text: 'LunaVerse ENT — Alerte Emploi du Temps' })
-                    .setTimestamp()
-                } else {
-                  embed = new EmbedBuilder()
-                    .setTitle(`⚠️ ALERTE : COURS MODIFIÉ (${n.subject.toUpperCase()})`)
-                    .setColor(0xFEE75C)
-                    .setDescription(`**Changement pour le cours du ${dayName} (${startStr} - ${endStr}) :**\n\n**Salle :** **${n.room}**\n**Professeur :** ${n.teacher_name || 'Non spécifié'}\n${n.status_note ? `*${n.status_note}*` : ''}`)
-                    .setFooter({ text: 'LunaVerse ENT — Alerte Emploi du Temps' })
-                    .setTimestamp()
-                }
-
-                await (channel as any).send({
-                  content: roleMention ? `${roleMention} ALERTE MODIFICATION DE COURS :` : undefined,
-                  embeds: [embed]
-                }).catch(() => null)
-              }
-            }
-          }
-        } catch (err) { console.error('timetable realtime alert error', err) }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'houses' }, async (payload: any) => {
-        try {
-          const house = payload.new
-          const oldHouse = payload.old
-          
-          // Only trigger if status changed to active and no channel exists yet
-          if (house.status === 'active' && !house.discord_channel_id) {
-            const { data: owner } = await supabase.from('profiles').select('discord_id, username').eq('id', house.owner_id).single()
-            if (!owner?.discord_id) return
-
-            const categoryId = await getServerSetting('house_category_id')
-            const guild = client.guilds.cache.first() // Assuming single guild bot for simplicity or find guild by member
-            if (!guild) return
-
-            const member = await guild.members.fetch(owner.discord_id).catch(() => null)
-            if (!member) return
-
-            // Create private channel
-            const channelName = `🏠-${house.name.toLowerCase().replace(/\s+/g, '-')}`.substring(0, 32)
-            const channel = await guild.channels.create({
-              name: channelName,
-              type: ChannelType.GuildText,
-              parent: categoryId || null,
-              permissionOverwrites: [
-                { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, // Hide for everyone
-                { id: owner.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles] }
-              ]
-            })
-
-            // Update DB
-            await supabase.from('houses').update({ discord_channel_id: channel.id }).eq('id', house.id)
-
-            // Welcome message & Owner Panel
-            const embed = new EmbedBuilder()
-              .setTitle(`🏠 Bienvenue dans votre maison : ${house.name}`)
-              .setDescription(`Félicitations <@${owner.discord_id}>, votre demande de propriété a été acceptée !\n\n**Panneau du Propriétaire :**\nUtilisez les boutons ci-dessous pour gérer votre maison. Vous pouvez aussi gérer les accès avancés et vos meubles (DLCs) directement sur l'ENT.`)
-              .setColor(SUCCESS)
-              .setThumbnail(member.user.displayAvatarURL())
-
-            const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-              new ButtonBuilder().setCustomId(`house_manage_whitelist|${house.id}`).setLabel('Whitelist').setStyle(ButtonStyle.Primary).setEmoji('✅'),
-              new ButtonBuilder().setCustomId(`house_manage_blacklist|${house.id}`).setLabel('Blacklist').setStyle(ButtonStyle.Danger).setEmoji('⛔'),
-              new ButtonBuilder().setLabel('Accéder à l\'ENT').setStyle(ButtonStyle.Link).setURL('https://ent.lunaverse.fr')
-            )
-
-            await channel.send({ content: `<@${owner.discord_id}>`, embeds: [embed], components: [row] })
-          }
-
-          // PERMISSION SYNC (on any update if channel exists)
-          if (house.discord_channel_id) {
-            const guild = client.guilds.cache.first()
-            if (!guild) return
-            const channel = await guild.channels.fetch(house.discord_channel_id).catch(() => null)
-            if (channel && channel.isTextBased()) {
-              const { data: owner } = await supabase.from('profiles').select('discord_id').eq('id', house.owner_id).single()
-              const { data: members } = await supabase.from('profiles').select('discord_id').in('id', house.members || [])
-              const { data: blacklist } = await supabase.from('profiles').select('discord_id').in('id', house.blacklist || [])
-              const { data: adminRoles } = await supabase.from('roles').select('discord_role_id').eq('name', 'admin') // Assuming 'admin' is the staff role name
-
-              const overwrites: any[] = [
-                { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }
-              ]
-
-              // Add Staff Access
-              for (const admin of (adminRoles || [])) {
-                if (admin.discord_role_id) {
-                  overwrites.push({ id: admin.discord_role_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })
-                }
-              }
-
-              if (owner?.discord_id) {
-                overwrites.push({ id: owner.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ManageMessages] })
-              }
-
-              for (const m of (members || [])) {
-                if (m.discord_id) overwrites.push({ id: m.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles] })
-              }
-
-              for (const b of (blacklist || [])) {
-                if (b.discord_id) overwrites.push({ id: b.discord_id, deny: [PermissionFlagsBits.ViewChannel] })
-              }
-
-              await (channel as any).permissionOverwrites.set(overwrites)
-            }
-          }
-        } catch (err) { console.error('house sync relay fail', err) }
-      })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, async (payload: any) => {
-        // A new user just logged into the ENT for the first time → sync their Discord roles
-        try {
-          const newProfile = payload.new
-          if (!newProfile?.discord_id) return
-          console.log(`🆕 New ENT profile created: ${newProfile.username} (${newProfile.discord_id}) — syncing roles...`)
-
-          // Find the member in all guilds
+  supabase
+    .channel('ent-global-sync')
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, async (payload: any) => {
+      try {
+        const profile = payload.new
+        if (profile.discord_id) {
+          console.log(`🆕 New profile detected for Discord ID ${profile.discord_id}, attempting sync...`)
           for (const guild of Array.from(client.guilds.cache.values())) {
-            const member = await guild.members.fetch(newProfile.discord_id).catch(() => null)
+            const member = await guild.members.fetch(profile.discord_id).catch(() => null)
             if (member) {
               await syncMember(member)
               break
             }
           }
-        } catch (err) { console.error('new profile sync fail', err) }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'inscriptions' }, async (payload: any) => {
-        try {
-          const newRec = payload.new
-          const oldRec = payload.old
-          
-          if (oldRec.status === 'pending' && (newRec.status === 'accepted' || newRec.status === 'refused')) {
-            const rChan = await client.channels.fetch(newRec.responses_channel_id).catch(() => null)
-            if (rChan && rChan.isTextBased()) {
-              if (newRec.status === 'accepted') {
-                const infoEmbed = new EmbedBuilder()
-                  .setTitle('🎉 Ton inscription est acceptée !')
-                  .setDescription(`<@${newRec.discord_id}>, ton inscription a été validée par l'administration.\nTu peux désormais te connecter à l'ENT et à Pronote via les liens ci-dessous.`)
-                  .setColor(SUCCESS)
+        }
+      } catch (err) { console.error('profile sync fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comments' }, async (payload: any) => {
+      try {
+        const comment = payload.new
+        const { data: post } = await supabase.from('posts').select('user_id').eq('id', comment.post_id).single()
+        if (!post) return
 
-                const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-                  new ButtonBuilder().setLabel('Accéder à l\'ENT').setStyle(ButtonStyle.Link).setURL(process.env.NEXT_PUBLIC_SITE_URL || 'https://lunaverse-ent.vercel.app'),
-                  new ButtonBuilder().setLabel('Accéder à Pronote').setStyle(ButtonStyle.Link).setURL(process.env.NEXT_PUBLIC_PRONOTE_URL || 'https://pronote.lunaverse.fr')
-                )
+        if (post.user_id !== comment.user_id) {
+          const { data: cUser } = await supabase.from('profiles').select('username').eq('id', comment.user_id).single()
+          const embed = new EmbedBuilder().setTitle('💬 Nouveau Commentaire').setColor(BLURPLE)
+            .setDescription(`**${cUser?.username || 'Anonyme'}** a commenté votre post.\n\n_"${comment.content}"_`)
+            .setTimestamp()
+          await sendDM(post.user_id, embed)
+        }
+      } catch (err) { console.error('social comment relay fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'likes' }, async (payload: any) => {
+      try {
+        const like = payload.new
+        const { data: post } = await supabase.from('posts').select('user_id').eq('id', like.post_id).single()
+        if (post && post.user_id !== like.user_id) {
+          const { data: lUser } = await supabase.from('profiles').select('username').eq('id', like.user_id).single()
+          const embed = new EmbedBuilder().setTitle('❤️ Nouveau Like').setColor(ERROR)
+            .setDescription(`**${lUser?.username || 'Quelqu\'un'}** a aimé votre post !`)
+            .setTimestamp()
+          await sendDM(post.user_id, embed)
+        }
+      } catch (err) { console.error('like relay fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async (payload: any) => {
+      try {
+        const msg = payload.new
+        const { data: sender } = await supabase.from('profiles').select('username').eq('id', msg.sender_id).maybeSingle()
+        const embed = new EmbedBuilder().setTitle('💬 Nouveau Message Privé').setColor(BLURPLE)
+          .setDescription(`Vous avez reçu un message de **${sender?.username || 'Inconnu'}** sur l'ENT.`)
+        await sendDM(msg.receiver_id, embed)
+      } catch (err) { console.error('msg relay fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friends' }, async (payload: any) => {
+      try {
+        const rel = payload.new
+        if (rel.status === 'pending') {
+          const { data: sender } = await supabase.from('profiles').select('username').eq('id', rel.user1_id).maybeSingle()
+          const embed = new EmbedBuilder().setTitle('🫂 Demande d\'ami').setColor(SUCCESS)
+            .setDescription(`**${sender?.username || 'Quelqu\'un'}** souhaite devenir votre ami sur l'ENT.`)
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId(`friend_accept|${rel.id}`).setLabel('Accepter').setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId(`friend_decline|${rel.id}`).setLabel('Refuser').setStyle(ButtonStyle.Danger)
+          )
+          await sendDM(rel.user2_id, embed, [row])
+        }
+      } catch (err) { console.error('friend relay fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'transactions' }, async (payload: any) => {
+      try {
+        const tx = payload.new
+        let embed = null
+        if (tx.type === 'tax') {
+          embed = new EmbedBuilder().setTitle('💸 Taxe Prélevée').setColor(ERROR)
+            .setDescription(`Un prélèvement de **${tx.amount}€** a été effectué pour vos taxes.\n_Motif: ${tx.description}_`)
+        } else if (tx.type === 'salary') {
+          embed = new EmbedBuilder().setTitle('💰 Salaire Reçu').setColor(SUCCESS)
+            .setDescription(`Votre salaire de **${tx.amount}€** a été versé !`)
+        } else if (tx.type === 'daily') {
+          embed = new EmbedBuilder().setTitle('📅 Récompense Quotidienne').setColor(BLURPLE)
+            .setDescription(`Vouz avez récupéré vos **${tx.amount}€** quotidiens !`)
+        } else if (tx.type === 'casino') {
+          const isWin = tx.description.toLowerCase().includes('gagné')
+          embed = new EmbedBuilder().setTitle(isWin ? '🎰 Casino : VICTOIRE !' : '🎰 Casino : PERDU').setColor(isWin ? SUCCESS : ERROR)
+            .setDescription(`Résultat : **${tx.description}**`)
+        } else if (tx.type === 'transfer' && tx.to_user_id) {
+          const { data: sender } = await supabase.from('profiles').select('username').eq('id', tx.from_user_id).maybeSingle()
+          embed = new EmbedBuilder().setTitle('💸 Argent reçu !').setColor(SUCCESS)
+            .setDescription(`**${sender?.username || 'Un utilisateur'}** vous a envoyé **${tx.amount}€**.\n_Motif: ${tx.description || 'Non précisé'}_`)
+        } else if (tx.type === 'canteen') {
+          embed = new EmbedBuilder().setTitle('🍱 Cantine LunaVerse').setColor(0xF97316)
+            .setDescription(`Transaction : **${tx.amount}€**\n_Détails: ${tx.description}_`)
+        }
+        if (embed && tx.to_user_id) await sendDM(tx.to_user_id, embed)
+        else if (embed && tx.from_user_id && tx.type === 'tax') await sendDM(tx.from_user_id, embed)
+      } catch (err) { console.error('tx relay fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dating_swipes' }, async (payload: any) => {
+      try {
+        const swipe = payload.new
+        if (!swipe.liked) return
+        const { data: mutual } = await supabase.from('dating_swipes').select('id').eq('swiper_id', swipe.swiped_id).eq('swiped_id', swipe.swiper_id).eq('liked', true).single()
+        if (mutual) {
+          const embed = new EmbedBuilder().setTitle('💘 Nouveau Match !').setColor(0xFF69B4)
+            .setDescription('C\'est un match ! Vous et un autre utilisateur vous plaisez mutuellement.')
+          await sendDM(swipe.swiper_id, embed)
+          await sendDM(swipe.swiped_id, embed)
+        }
+      } catch (err) { console.error('dating relay fail', err) }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'canteen_menus' }, async () => {
+      try { await updateCanteenMenuMessage() } catch (err) { console.error('canteen sync fail', err) }
+    })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'timetable_courses' }, async (payload: any) => {
+      try {
+        const n = payload.new
+        const o = payload.old
+        // Si le statut a changé ou si la salle a changé
+        if (n && o && (n.status !== o.status || n.room !== o.room)) {
+          const rawClasses = await getServerSetting('rp_classes', [])
+          let classes: any[] = []
+          if (Array.isArray(rawClasses)) {
+            classes = rawClasses.map((c: any) => typeof c === 'string' ? { name: c, roleId: '', channelId: '' } : c)
+          } else if (typeof rawClasses === 'object' && Array.isArray((rawClasses as any)?.classes)) {
+            classes = (rawClasses as any).classes
+          }
+          const found = classes.find((c: any) => c.name?.toLowerCase().trim() === n.target_class?.toLowerCase().trim())
+          const channelId = found?.channelId ? String(found.channelId).trim().replace(/[<#>]/g, '') : null
+          if (channelId) {
+            const channel = client.channels.cache.get(channelId)
+            if (channel && channel.isTextBased()) {
+              const roleMention = found?.roleId ? `<@&${String(found.roleId).trim().replace(/[<@&>]/g, '')}>` : ''
+              const dayName = n.day_of_week === 6 ? 'Samedi' : 'Dimanche'
+              const startStr = n.start_time?.slice(0, 5)
+              const endStr = n.end_time?.slice(0, 5)
 
-                await (rChan as any).send({ content: `<@${newRec.discord_id}>`, embeds: [infoEmbed], components: [row] })
-                
-                // --- Removed: Role automation and renaming now happens when "Fait (Pronote)" is clicked via notify API ---
+              let embed
+              if (n.status === 'annule' || n.status === 'prof_absent') {
+                embed = new EmbedBuilder()
+                  .setTitle(`🚫 ALERTE : COURS ANNULÉ (${n.subject.toUpperCase()})`)
+                  .setColor(0xED4245)
+                  .setDescription(`⚠️ **Le cours du ${dayName} (${startStr} - ${endStr}) est ANNULÉ !**\n\n**Motif :** ${n.status_note || (n.status === 'prof_absent' ? 'Professeur absent' : 'Cours annulé')}`)
+                  .setFooter({ text: 'LunaVerse ENT — Alerte Emploi du Temps' })
+                  .setTimestamp()
               } else {
-                // refused
-                const infoEmbed = new EmbedBuilder()
-                  .setTitle('❌ Inscription refusée')
-                  .setDescription(`<@${newRec.discord_id}>, ton inscription a été refusée par l'administration.`)
-                  .setColor(ERROR)
-                await (rChan as any).send({ content: `<@${newRec.discord_id}>`, embeds: [infoEmbed] })
+                embed = new EmbedBuilder()
+                  .setTitle(`⚠️ ALERTE : COURS MODIFIÉ (${n.subject.toUpperCase()})`)
+                  .setColor(0xFEE75C)
+                  .setDescription(`**Changement pour le cours du ${dayName} (${startStr} - ${endStr}) :**\n\n**Salle :** **${n.room}**\n**Professeur :** ${n.teacher_name || 'Non spécifié'}\n${n.status_note ? `*${n.status_note}*` : ''}`)
+                  .setFooter({ text: 'LunaVerse ENT — Alerte Emploi du Temps' })
+                  .setTimestamp()
               }
+
+              await (channel as any).send({
+                content: roleMention ? `${roleMention} ALERTE MODIFICATION DE COURS :` : undefined,
+                embeds: [embed]
+              }).catch(() => null)
             }
           }
-        } catch (err) { console.error('inscription sync fail', err) }
-      })
-      .subscribe((status: string, err?: Error) => {
-        if (err) console.error('📡 Realtime subscription error:', err)
-        console.log(`📡 Realtime subscription status: ${status}`)
-        if (status === 'SUBSCRIBED') {
-          console.log('🚀 Bot is now listening for all updates!')
         }
-      })
+      } catch (err) { console.error('timetable realtime alert error', err) }
+    })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'houses' }, async (payload: any) => {
+      try {
+        const house = payload.new
+        const oldHouse = payload.old
+
+        // Only trigger if status changed to active and no channel exists yet
+        if (house.status === 'active' && !house.discord_channel_id) {
+          const { data: owner } = await supabase.from('profiles').select('discord_id, username').eq('id', house.owner_id).single()
+          if (!owner?.discord_id) return
+
+          const categoryId = await getServerSetting('house_category_id')
+          const guild = client.guilds.cache.first() // Assuming single guild bot for simplicity or find guild by member
+          if (!guild) return
+
+          const member = await guild.members.fetch(owner.discord_id).catch(() => null)
+          if (!member) return
+
+          // Create private channel
+          const channelName = `🏠-${house.name.toLowerCase().replace(/\s+/g, '-')}`.substring(0, 32)
+          const channel = await guild.channels.create({
+            name: channelName,
+            type: ChannelType.GuildText,
+            parent: categoryId || null,
+            permissionOverwrites: [
+              { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, // Hide for everyone
+              { id: owner.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles] }
+            ]
+          })
+
+          // Update DB
+          await supabase.from('houses').update({ discord_channel_id: channel.id }).eq('id', house.id)
+
+          // Welcome message & Owner Panel
+          const embed = new EmbedBuilder()
+            .setTitle(`🏠 Bienvenue dans votre maison : ${house.name}`)
+            .setDescription(`Félicitations <@${owner.discord_id}>, votre demande de propriété a été acceptée !\n\n**Panneau du Propriétaire :**\nUtilisez les boutons ci-dessous pour gérer votre maison. Vous pouvez aussi gérer les accès avancés et vos meubles (DLCs) directement sur l'ENT.`)
+            .setColor(SUCCESS)
+            .setThumbnail(member.user.displayAvatarURL())
+
+          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setCustomId(`house_manage_whitelist|${house.id}`).setLabel('Whitelist').setStyle(ButtonStyle.Primary).setEmoji('✅'),
+            new ButtonBuilder().setCustomId(`house_manage_blacklist|${house.id}`).setLabel('Blacklist').setStyle(ButtonStyle.Danger).setEmoji('⛔'),
+            new ButtonBuilder().setLabel('Accéder à l\'ENT').setStyle(ButtonStyle.Link).setURL('https://ent.lunaverse.fr')
+          )
+
+          await channel.send({ content: `<@${owner.discord_id}>`, embeds: [embed], components: [row] })
+        }
+
+        // PERMISSION SYNC (on any update if channel exists)
+        if (house.discord_channel_id) {
+          const guild = client.guilds.cache.first()
+          if (!guild) return
+          const channel = await guild.channels.fetch(house.discord_channel_id).catch(() => null)
+          if (channel && channel.isTextBased()) {
+            const { data: owner } = await supabase.from('profiles').select('discord_id').eq('id', house.owner_id).single()
+            const { data: members } = await supabase.from('profiles').select('discord_id').in('id', house.members || [])
+            const { data: blacklist } = await supabase.from('profiles').select('discord_id').in('id', house.blacklist || [])
+            const { data: adminRoles } = await supabase.from('roles').select('discord_role_id').eq('name', 'admin') // Assuming 'admin' is the staff role name
+
+            const overwrites: any[] = [
+              { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }
+            ]
+
+            // Add Staff Access
+            for (const admin of (adminRoles || [])) {
+              if (admin.discord_role_id) {
+                overwrites.push({ id: admin.discord_role_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })
+              }
+            }
+
+            if (owner?.discord_id) {
+              overwrites.push({ id: owner.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ManageMessages] })
+            }
+
+            for (const m of (members || [])) {
+              if (m.discord_id) overwrites.push({ id: m.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles] })
+            }
+
+            for (const b of (blacklist || [])) {
+              if (b.discord_id) overwrites.push({ id: b.discord_id, deny: [PermissionFlagsBits.ViewChannel] })
+            }
+
+            await (channel as any).permissionOverwrites.set(overwrites)
+          }
+        }
+      } catch (err) { console.error('house sync relay fail', err) }
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, async (payload: any) => {
+      // A new user just logged into the ENT for the first time → sync their Discord roles
+      try {
+        const newProfile = payload.new
+        if (!newProfile?.discord_id) return
+        console.log(`🆕 New ENT profile created: ${newProfile.username} (${newProfile.discord_id}) — syncing roles...`)
+
+        // Find the member in all guilds
+        for (const guild of Array.from(client.guilds.cache.values())) {
+          const member = await guild.members.fetch(newProfile.discord_id).catch(() => null)
+          if (member) {
+            await syncMember(member)
+            break
+          }
+        }
+      } catch (err) { console.error('new profile sync fail', err) }
+    })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'inscriptions' }, async (payload: any) => {
+      try {
+        const newRec = payload.new
+        const oldRec = payload.old
+
+        if (oldRec.status === 'pending' && (newRec.status === 'accepted' || newRec.status === 'refused')) {
+          const rChan = await client.channels.fetch(newRec.responses_channel_id).catch(() => null)
+          if (rChan && rChan.isTextBased()) {
+            if (newRec.status === 'accepted') {
+              const infoEmbed = new EmbedBuilder()
+                .setTitle('🎉 Ton inscription est acceptée !')
+                .setDescription(`<@${newRec.discord_id}>, ton inscription a été validée par l'administration.\nTu peux désormais te connecter à l'ENT et à Pronote via les liens ci-dessous.`)
+                .setColor(SUCCESS)
+
+              const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+                new ButtonBuilder().setLabel('Accéder à l\'ENT').setStyle(ButtonStyle.Link).setURL(process.env.NEXT_PUBLIC_SITE_URL || 'https://lunaverse-ent.vercel.app'),
+                new ButtonBuilder().setLabel('Accéder à Pronote').setStyle(ButtonStyle.Link).setURL(process.env.NEXT_PUBLIC_PRONOTE_URL || 'https://pronote.lunaverse.fr')
+              )
+
+              await (rChan as any).send({ content: `<@${newRec.discord_id}>`, embeds: [infoEmbed], components: [row] })
+
+              // --- Removed: Role automation and renaming now happens when "Fait (Pronote)" is clicked via notify API ---
+            } else {
+              // refused
+              const infoEmbed = new EmbedBuilder()
+                .setTitle('❌ Inscription refusée')
+                .setDescription(`<@${newRec.discord_id}>, ton inscription a été refusée par l'administration.`)
+                .setColor(ERROR)
+              await (rChan as any).send({ content: `<@${newRec.discord_id}>`, embeds: [infoEmbed] })
+            }
+          }
+        }
+      } catch (err) { console.error('inscription sync fail', err) }
+    })
+    .subscribe((status: string, err?: Error) => {
+      if (err) console.error('📡 Realtime subscription error:', err)
+      console.log(`📡 Realtime subscription status: ${status}`)
+      if (status === 'SUBSCRIBED') {
+        console.log('🚀 Bot is now listening for all updates!')
+      }
+    })
 
 }) // end client.on('ready')
 
@@ -1238,7 +1238,7 @@ client.on('presenceUpdate', async (_old, newPresence) => {
 // ── Auto user avatar sync on Discord profile change ──────────────────────────────────────
 client.on('userUpdate', async (oldUser, newUser) => {
   if (oldUser.displayAvatarURL() === newUser.displayAvatarURL()) return;
-  
+
   try {
     await supabase.from('profiles').update({
       avatar_url: newUser.displayAvatarURL(),
@@ -1294,15 +1294,15 @@ client.on('interactionCreate', async (interaction) => {
       const channelId = interaction.channelId
       // Check if channel is a house room
       const { data: room } = await supabase.from('house_rooms').select('house_id').eq('discord_channel_id', channelId).maybeSingle()
-      
+
       if (!room) {
         return interaction.reply({ content: '❌ Vous devez être dans un salon de maison pour utiliser cette commande.', ephemeral: true })
       }
-      
+
       // Check if house has the item
       const itemToLookFor = interaction.commandName === 'frigo' ? 'frigo' : 'four'
       const { data: hasItem } = await supabase.from('house_items').select('id').eq('house_id', room.house_id).ilike('item_id', `%${itemToLookFor}%`).maybeSingle()
-      
+
       if (!hasItem) {
         return interaction.reply({ content: `❌ Cette maison ne possède pas de ${itemToLookFor}. Il faut l'acheter depuis l'ENT !`, ephemeral: true })
       }
@@ -1312,7 +1312,7 @@ client.on('interactionCreate', async (interaction) => {
         .setTitle(interaction.commandName === 'frigo' ? '❄️ Le Frigo' : '🔥 Le Four')
         .setDescription(`Que voulez-vous faire avec le ${interaction.commandName} ? (Le système de stockage complet sera bientôt disponible)`)
         .setColor(interaction.commandName === 'frigo' ? 0x5865F2 : 0xED4245)
-      
+
       return interaction.reply({ embeds: [embed], ephemeral: true })
     }
   }
@@ -1359,7 +1359,7 @@ client.on('interactionCreate', async (interaction) => {
       if (!profile) return interaction.reply({ content: '❌ Erreur profil.', ephemeral: true })
 
       const name = interaction.fields.getTextInputValue('name')
-      
+
       const { data: existing } = await supabase.from('houses').select('id').eq('owner_id', profile.id).maybeSingle()
       if (existing) return interaction.reply({ content: '❌ Vous avez déjà une maison ou une demande en cours.', ephemeral: true })
 
@@ -1463,14 +1463,14 @@ client.on('interactionCreate', async (interaction) => {
         }))
 
       const row = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selOpts)
-      
+
       const btnSkip = new ButtonBuilder()
         .setCustomId('rp_enroll_skip_spe')
         .setLabel('Terminer sans spécialité')
         .setStyle(ButtonStyle.Secondary)
-        
+
       const row2 = new ActionRowBuilder<ButtonBuilder>().addComponents(btnSkip)
-      
+
       await interaction.reply({ content: 'Dernière étape : Choisissez votre spécialité (ou passez) !', components: [row, row2], ephemeral: true })
       return
     }
@@ -1534,7 +1534,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
                   if (guild) {
                     const eleveRole = guild.roles.cache.find(r => r.name.toLowerCase() === 'élève' || r.name.toLowerCase() === 'eleve')
                     const rolesToAdd = eleveRole ? [eleveRole.id] : [ROLE_ELEVE]
-                    
+
                     if (fClasse) {
                       const classRole = guild.roles.cache.find(r => r.name.toLowerCase() === fClasse.toLowerCase())
                       if (classRole) rolesToAdd.push(classRole.id)
@@ -1542,7 +1542,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
 
                     // Get specialties from Supabase (assuming options exist on the inscription but we don't have newRec here easily, so we just add eleve + class)
                     // (Actually we could fetch the inscription if needed, but this is the legacy fallback modal anyway)
-                    
+
                     await member.roles.add(rolesToAdd)
                   }
                 } catch (roleErr) {
@@ -1638,8 +1638,8 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
 
     if (interaction.customId === 'cantine_show_more') {
       const today = new Date()
-      today.setHours(0,0,0,0)
-      
+      today.setHours(0, 0, 0, 0)
+
       const day = today.getDay()
       const diffToSaturday = 6 - day
       const saturday = new Date(today)
@@ -1663,12 +1663,12 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
         .setTitle('📅 Menus des semaines prochaines')
         .setColor(0xF97316)
         .setDescription('_Ce menu est amené à changer_')
-      
+
       for (const m of menus) {
         const dateObj = new Date(m.menu_date)
         const dateStr = dateObj.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
         const title = `Menu du ${dateStr.charAt(0).toUpperCase() + dateStr.slice(1)}`
-        
+
         let desc = `**Horaire :** ${m.time_start.slice(0, 5)} - ${m.time_end.slice(0, 5)}\n\n`
         if (m.starter) desc += `🥗 **Entrée :** ${m.starter}\n`
         desc += `🍗 **Plat :** ${m.main}\n`
@@ -1676,7 +1676,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
         if (m.dessert) desc += `🍰 **Dessert :** ${m.dessert}\n`
         if (m.drink) desc += `🥤 **Boisson :** ${m.drink}\n`
         if (m.note) desc += `\n*💡 ${m.note}*`
-        
+
         embed.addFields({ name: title, value: desc, inline: false })
       }
 
@@ -1929,7 +1929,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
         await interaction.reply({ content: '❌ Erreur: Profil introuvable. Avez-vous un identifiant ENT ?', ephemeral: true })
         return
       }
-      
+
       const { data: settings } = await supabase.from('server_settings').select('key, value').in('key', ['cantine_start_time', 'cantine_end_time'])
       const startTime = settings?.find(s => s.key === 'cantine_start_time')?.value || '11:30'
       const endTime = settings?.find(s => s.key === 'cantine_end_time')?.value || '13:30'
@@ -1938,7 +1938,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
       // Use french time
       const formatter = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })
       const currentTime = formatter.format(now).replace('h', ':').replace(' ', '')
-      
+
       if (currentTime < startTime || currentTime > endTime) {
         await interaction.reply({ content: `❌ **La cantine est fermée**. Heures d'ouverture: ${startTime} - ${endTime}.`, ephemeral: true })
         return
@@ -1989,7 +1989,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
         return new EmbedBuilder()
           .setTitle(`Menu du ${dateStr.charAt(0).toUpperCase() + dateStr.slice(1)}`)
           .setColor(0xF97316)
-          .setDescription(`**Horaire :** ${m.time_start.slice(0, 5)} - ${m.time_end.slice(0, 5)}\n\n` + 
+          .setDescription(`**Horaire :** ${m.time_start.slice(0, 5)} - ${m.time_end.slice(0, 5)}\n\n` +
             (m.starter ? `🥗 **Entrée :** ${m.starter}\n` : '') +
             `🍗 **Plat :** ${m.main}\n` +
             (m.side ? `🍟 **Accompagnement :** ${m.side}\n` : '') +
@@ -2047,7 +2047,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
 
       const { prenom, nom, dob, adminId, responsesId } = pending
       const photo = interaction.user.displayAvatarURL({ size: 512, extension: 'png' })
-      
+
       const { error } = await supabase.from('inscriptions').insert({
         discord_id: interaction.user.id,
         prenom,
@@ -2065,7 +2065,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
         await interaction.reply({ content: '❌ Erreur lors de l\'enregistrement.', ephemeral: true })
         return
       }
-      
+
       pendingRegistrations.delete(interaction.user.id)
       await interaction.update({ content: '✅ Votre inscription a été enregistrée (sans spécialité) ! L\'administration va la traiter.', components: [] })
       return
@@ -2084,9 +2084,9 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
 
       const { prenom, nom, dob, adminId, responsesId } = pending
       const options = interaction.values
-      
+
       const photo = interaction.user.displayAvatarURL({ size: 512, extension: 'png' })
-      
+
       const { error } = await supabase.from('inscriptions').insert({
         discord_id: interaction.user.id,
         prenom,
@@ -2104,9 +2104,9 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
         await interaction.reply({ content: '❌ Erreur lors de l\'enregistrement.', ephemeral: true })
         return
       }
-      
+
       pendingRegistrations.delete(interaction.user.id)
-      
+
       await interaction.update({ content: '✅ Votre inscription a été enregistrée ! L\'administration va la traiter. Vous recevrez une notification lorsque ce sera fait.', components: [] })
 
 
@@ -2204,12 +2204,12 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
           .select('id, item_id')
           .eq('user_id', sourceProfile.id)
           .is('used_at', null)
-          
+
         if (invError || !inventory || inventory.length === 0) {
           await interaction.reply({ content: '❌ Vous ne possédez aucun objet.', ephemeral: true })
           return
         }
-        
+
         // Find matching item by ID
         const matchedItem = inventory.find(i => i.item_id.toLowerCase().includes(itemQuery))
 
@@ -2285,17 +2285,17 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
             { name: '❤️ Relation', value: targetProfile.partner_id ? 'En couple' : 'Célibataire', inline: true },
             { name: '📝 Description (Pronote)', value: targetProfile.description || 'Aucune description.', inline: false }
           )
-          
+
         if (targetProfile.bio) {
           embed.addFields({ name: '📖 Biographie', value: targetProfile.bio, inline: false })
         }
-        
+
         const socials = []
         if (targetProfile.youtube_url) socials.push(`[YouTube](${targetProfile.youtube_url})`)
         if (targetProfile.instagram_url) socials.push(`[Instagram](${targetProfile.instagram_url})`)
         if (targetProfile.tiktok_url) socials.push(`[TikTok](${targetProfile.tiktok_url})`)
         if (targetProfile.website_url) socials.push(`[Site Web](${targetProfile.website_url})`)
-        
+
         if (socials.length > 0) {
           embed.addFields({ name: '🌐 Réseaux Sociaux', value: socials.join(' | '), inline: false })
         }
@@ -2778,7 +2778,7 @@ rId}>.\nC'est généralement dû à une hiérarchie de rôles trop basse (le bot
           if (effects.fatigue) changes.push(`${effects.fatigue > 0 ? '+' : ''}${effects.fatigue} Énergie`);
           if (effects.sante) changes.push(`${effects.sante > 0 ? '+' : ''}${effects.sante} Santé`);
           if (effects.alcool) changes.push(`${effects.alcool > 0 ? '+' : ''}${effects.alcool} Sobriété`);
-          
+
           if (changes.length > 0) {
             effectLog = `\n\n**Effets :** ${changes.join(' | ')}`;
           }

@@ -1,6 +1,9 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
+import { syncPronoteData } from '@/lib/pronote-sync'
 import { NextRequest, NextResponse } from 'next/server'
+
+let lastAutoSyncHomeworkAt = 0
 
 async function checkAdminOrTeacher(supabase: any) {
   const { data: { user } } = await supabase.auth.getUser()
@@ -13,10 +16,37 @@ async function checkAdminOrTeacher(supabase: any) {
 
   const isStaff = (userRoles || []).some((ur: any) => {
     const name = ur.role?.name?.toLowerCase() || ''
-    return name === 'admin' || name === 'professeur' || name === 'direction' || name === 'cpe'
+    return (
+      name === 'admin' ||
+      name === 'professeur' ||
+      name === 'direction' ||
+      name === 'cpe' ||
+      name === 'aed' ||
+      name === 'vie scolaire' ||
+      name === 'viescolaire' ||
+      name === 'surveillant'
+    )
   })
 
   return { authorized: isStaff, user }
+}
+
+function buildHomeworksQuery(admin: any, targetClass: string | null) {
+  let query = admin
+    .from('homeworks')
+    .select('*')
+    .order('due_date', { ascending: true })
+
+  if (targetClass && targetClass !== 'all') {
+    const clean = targetClass.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (['3ea', '3ga', '3a', '3emea'].includes(clean)) {
+      query = query.or('target_class.eq.3eA,target_class.eq.3ea,target_class.eq.3EA,target_class.eq.3GA,target_class.eq.3ga,target_class.eq.3a,target_class.eq.3A,target_class.eq.all')
+    } else {
+      query = query.or(`target_class.eq.${targetClass},target_class.eq.all`)
+    }
+  }
+
+  return query
 }
 
 export async function GET(request: NextRequest) {
@@ -28,27 +58,53 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const targetClass = searchParams.get('class')
 
-    let query = admin
-      .from('homeworks')
-      .select('*')
-      .order('due_date', { ascending: true })
-
-    if (targetClass && targetClass !== 'all') {
-      const clean = targetClass.toLowerCase().replace(/[^a-z0-9]/g, '')
-      if (['3ea', '3ga', '3a', '3emea'].includes(clean)) {
-        query = query.or('target_class.eq.3eA,target_class.eq.3ea,target_class.eq.3EA,target_class.eq.3GA,target_class.eq.3ga,target_class.eq.3a,target_class.eq.3A,target_class.eq.all')
-      } else {
-        query = query.or(`target_class.eq.${targetClass},target_class.eq.all`)
-      }
-    }
-
-    const { data: homeworks, error } = await query
+    let { data: homeworks, error } = await buildHomeworksQuery(admin, targetClass)
 
     if (error) {
       console.error('[API Devoirs GET] Database error:', error)
-      if (error.code === '42P01') {
-        return NextResponse.json({ homeworks: [], userStatus: {} })
+    }
+
+    // Auto-synchronisation Pronote si aucun devoir en base ou si la dernière synchro date de plus de 10 min
+    const nowMs = Date.now()
+    if (nowMs - lastAutoSyncHomeworkAt > 3 * 60 * 1000) {
+      try {
+        const { data: credsRow } = await admin
+          .from('server_settings')
+          .select('value')
+          .eq('key', 'pronote_credentials')
+          .maybeSingle()
+
+        const credsVal = credsRow?.value as any
+        if (credsVal?.token) {
+          const lastSyncMs = credsVal.last_synced_at ? new Date(credsVal.last_synced_at).getTime() : 0
+          const isStale = !lastSyncMs || nowMs - lastSyncMs > 10 * 60 * 1000
+          if (!homeworks || homeworks.length === 0 || isStale) {
+            lastAutoSyncHomeworkAt = nowMs
+            await syncPronoteData()
+            const refreshed = await buildHomeworksQuery(admin, targetClass)
+            if (refreshed.data && refreshed.data.length > 0) {
+              homeworks = refreshed.data
+            }
+          }
+        }
+      } catch (syncErr: any) {
+        console.warn('[API Devoirs GET] Auto-sync Pronote ignorée:', syncErr?.message || syncErr)
       }
+    }
+
+    // Fallback sur le miroir server_settings si la table homeworks est vide ou en erreur
+    if (!homeworks || homeworks.length === 0) {
+      try {
+        const { data: mirrorRow } = await admin
+          .from('server_settings')
+          .select('value')
+          .eq('key', 'pronote_synced_homeworks')
+          .maybeSingle()
+
+        if (Array.isArray(mirrorRow?.value) && mirrorRow.value.length > 0) {
+          homeworks = mirrorRow.value
+        }
+      } catch {}
     }
 
     // Get user's completion status map
@@ -98,6 +154,23 @@ export async function GET(request: NextRequest) {
       return !HIDDEN_CLASSES.includes(clean)
     })
 
+    if (visibleClasses.length === 0) {
+      visibleClasses.push({ name: '3eA', roleId: '', channelId: '' })
+    }
+
+    const resolveValidStudentClass = (rawCandidate: string | null | undefined): string | null => {
+      if (!rawCandidate) return null
+      const clean = rawCandidate.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
+      if (!clean || HIDDEN_CLASSES.includes(clean)) return null
+      if (['3ea', '3ga', '3a', '3emea', '3e'].includes(clean)) {
+        return visibleClasses[0]?.name || '3eA'
+      }
+      const matched = visibleClasses.find(
+        (vc: any) => (vc.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === clean
+      )
+      return matched ? matched.name : null
+    }
+
     // Détection de la classe de l'élève connecté
     let studentClass: string | null = null
     if (user?.id) {
@@ -112,12 +185,12 @@ export async function GET(request: NextRequest) {
             .limit(1)
             .maybeSingle()
           if (insc?.classe && insc.classe !== 'À définir') {
-            studentClass = insc.classe
+            studentClass = resolveValidStudentClass(insc.classe)
           }
         }
         if (!studentClass && profile?.nickname_rp && profile.nickname_rp.includes('・')) {
           const prefix = profile.nickname_rp.split('・')[0].trim()
-          if (prefix) studentClass = prefix
+          studentClass = resolveValidStudentClass(prefix)
         }
       } catch (ign) {}
     }

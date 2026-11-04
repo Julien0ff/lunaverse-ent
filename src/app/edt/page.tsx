@@ -73,10 +73,10 @@ export default function TimetablePage() {
 
   // Détection des rôles
   const isAdmin = roles.some(r =>
-    ['admin', 'direction', 'cpe', 'principal', 'nova'].includes(r.name.toLowerCase().trim())
+    ['admin', 'direction', 'cpe', 'principal', 'nova', 'aed', 'vie scolaire', 'viescolaire', 'surveillant'].includes(r.name.toLowerCase().trim())
   )
   const isTeacher = !isAdmin && roles.some(r =>
-    ['professeur', 'prof'].includes(r.name.toLowerCase().trim())
+    ['professeur', 'prof', 'enseignant'].includes(r.name.toLowerCase().trim())
   )
   const isStudent = !isAdmin && !isTeacher
 
@@ -100,9 +100,9 @@ export default function TimetablePage() {
   // Déterminer la classe personnelle de l'élève
   const studentClass = useMemo(() => {
     // 1. Classe détectée côté serveur via inscriptions ou profil
-    if (apiStudentClass) return apiStudentClass
+    if (apiStudentClass && !isHiddenClass(apiStudentClass)) return apiStudentClass
 
-    // 2. Chercher dans les rôles Discord si un rôle correspond à une classe
+    // 2. Chercher dans les rôles Discord si un rôle correspond à une classe visible
     const matchedClass = classes.find(c =>
       roles.some(r => areClassesMatching(r.name, c.name))
     )
@@ -116,12 +116,16 @@ export default function TimetablePage() {
     const class3 = classes.find(c => areClassesMatching(c.name, '3eA') || areClassesMatching(c.name, '3GA'))
     if (has3A && class3) return class3.name
 
-    // 4. Chercher dans le pseudo RP (ex: "3eA・Pseudo" ou "3GA・Pseudo")
+    // 4. Chercher dans le pseudo RP (ex: "3eA・Pseudo" ou "3GA・Pseudo") uniquement s'il correspond à une classe valide
     if (profile?.nickname_rp && profile.nickname_rp.includes('・')) {
       const prefix = profile.nickname_rp.split('・')[0].trim()
-      const foundInClasses = classes.find(c => areClassesMatching(c.name, prefix))
-      if (foundInClasses) return foundInClasses.name
-      if (prefix) return prefix
+      if (prefix && !isHiddenClass(prefix)) {
+        const foundInClasses = classes.find(c => areClassesMatching(c.name, prefix))
+        if (foundInClasses) return foundInClasses.name
+        if (areClassesMatching(prefix, '3eA') || areClassesMatching(prefix, '3GA')) {
+          return class3?.name || '3eA'
+        }
+      }
     }
 
     // 5. Première classe enregistrée dans l'établissement
@@ -179,19 +183,6 @@ export default function TimetablePage() {
     }
   }, [classes, isStudent])
 
-  // Sélection intelligente du jour initial (strictement Samedi ou Dimanche)
-  useEffect(() => {
-    if (!initialDaySet.current && courses.length > 0) {
-      const today = new Date().getDay()
-      if (today === 0 || today === 6) {
-        setSelectedDay(today)
-      } else {
-        setSelectedDay(6) // Samedi par défaut en semaine
-      }
-      initialDaySet.current = true
-    }
-  }, [courses])
-
   // Nombre de cours par jour pour l'utilisateur connecté
   const dayCourseCount = useMemo(() => {
     const counts: Record<number, number> = {}
@@ -207,6 +198,24 @@ export default function TimetablePage() {
   const totalCourseCount = useMemo(() => {
     return Object.values(dayCourseCount).reduce((a, b) => a + b, 0)
   }, [dayCourseCount])
+
+  // Sélection intelligente du jour initial (strictement Samedi ou Dimanche)
+  useEffect(() => {
+    if (!initialDaySet.current && courses.length > 0) {
+      const today = new Date().getDay()
+      const preferredDay = today === 0 || today === 6 ? today : 6
+      if ((dayCourseCount[preferredDay] || 0) > 0) {
+        setSelectedDay(preferredDay)
+      } else if ((dayCourseCount[6] || 0) > 0) {
+        setSelectedDay(6)
+      } else if ((dayCourseCount[0] || 0) > 0) {
+        setSelectedDay(0)
+      } else {
+        setSelectedDay(-1)
+      }
+      initialDaySet.current = true
+    }
+  }, [courses, dayCourseCount])
 
   // Filtrer les cours pour le jour et la classe sélectionnés
   const filteredCourses = useMemo(() => {
