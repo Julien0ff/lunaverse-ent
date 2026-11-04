@@ -20,6 +20,8 @@ interface PronoteStatus {
   tokenExpired?: boolean
   lastError?: string | null
   lastErrorAt?: string | null
+  lastSyncLogs?: string[]
+  lastSyncErrors?: string[]
   url?: string
   username?: string
   accountName?: string
@@ -405,6 +407,34 @@ export default function AdminPronotePage() {
                 </button>
               </div>
             </div>
+
+            {/* Journal de diagnostic de la dernière synchronisation */}
+            {((status.lastSyncLogs && status.lastSyncLogs.length > 0) || (status.lastSyncErrors && status.lastSyncErrors.length > 0) || status.lastError) && (
+              <div className="sm:col-span-3 p-4 rounded-xl bg-black/30 border border-white/10 space-y-2">
+                <span className="text-[10px] uppercase font-bold text-discord-muted block">
+                  Journal de diagnostic (Dernière synchronisation)
+                </span>
+                {status.lastError && (
+                  <p className="text-xs text-rose-400 font-semibold">
+                    Dernière erreur : {status.lastError}
+                  </p>
+                )}
+                {status.lastSyncErrors && status.lastSyncErrors.length > 0 && (
+                  <div className="text-xs font-mono text-rose-300 space-y-1">
+                    {status.lastSyncErrors.map((err, i) => (
+                      <div key={i}>⚠️ {err}</div>
+                    ))}
+                  </div>
+                )}
+                {status.lastSyncLogs && status.lastSyncLogs.length > 0 && (
+                  <div className="text-[11px] font-mono text-gray-300 max-h-40 overflow-y-auto space-y-0.5">
+                    {status.lastSyncLogs.map((log, i) => (
+                      <div key={i}>{log}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           /* Formulaire d'appairage QR Code */

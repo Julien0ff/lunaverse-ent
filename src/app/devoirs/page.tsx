@@ -81,6 +81,7 @@ export default function DevoirsPage() {
   const [classes, setClasses] = useState<{ name: string }[]>([])
   const [selectedClass, setSelectedClass] = useState<string>('all')
   const [apiStudentClass, setApiStudentClass] = useState<string | null>(null)
+  const [pronoteStatus, setPronoteStatus] = useState<any>(null)
   const initialClassSet = useRef(false)
 
   // Déterminer la classe personnelle de l'élève
@@ -121,10 +122,10 @@ export default function DevoirsPage() {
     return '3eA'
   }, [apiStudentClass, roles, classes, profile])
 
-  const loadData = async () => {
+  const loadData = async (forceSync = false) => {
     try {
       setLoading(true)
-      const res = await fetch('/api/devoirs')
+      const res = await fetch(forceSync ? '/api/devoirs?sync=1' : '/api/devoirs')
 
       if (res.ok) {
         const contentType = res.headers.get('content-type')
@@ -133,6 +134,10 @@ export default function DevoirsPage() {
           setHomeworks(data.homeworks || [])
           if (data.studentClass) {
             setApiStudentClass(data.studentClass)
+          }
+          if (data.pronote) {
+            setPronoteStatus(data.pronote)
+            console.log('[Devoirs] Pronote diagnostics:', data.pronote, 'homeworks:', (data.homeworks || []).length)
           }
           if (data.classes) {
             const clsList = (data.classes || []).filter((c: any) => !isHiddenClass(c.name))
@@ -238,15 +243,41 @@ export default function DevoirsPage() {
 
         {/* Bouton rafraîchir */}
         <button
-          onClick={loadData}
+          onClick={() => loadData(true)}
           disabled={loading}
           className="btn bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white p-2.5 rounded-xl border border-white/10 transition-colors flex items-center gap-2 text-xs font-bold self-start md:self-auto"
-          title="Actualiser les devoirs"
+          title="Forcer la synchronisation des devoirs"
         >
           <RefreshCw className={clsx("w-4 h-4", loading && "animate-spin")} />
           Actualiser
         </button>
       </div>
+
+      {/* Alerte diagnostic Pronote pour le staff si erreur ou session expirée */}
+      {isAdmin && pronoteStatus && (pronoteStatus.tokenExpired || pronoteStatus.lastError || !pronoteStatus.isConnected) && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="space-y-1">
+            <p className="font-bold text-white">
+              {pronoteStatus.tokenExpired
+                ? 'La session Pronote a expiré ou nécessite un réappairage QR Code.'
+                : !pronoteStatus.isConnected
+                ? 'Aucun compte Pronote actif n’est associé à l’ENT.'
+                : `Alerte synchronisation Pronote : ${pronoteStatus.lastError}`}
+            </p>
+            {Array.isArray(pronoteStatus.lastSyncErrors) && pronoteStatus.lastSyncErrors.length > 0 && (
+              <p className="text-rose-300/80 font-mono text-[11px]">
+                {pronoteStatus.lastSyncErrors.slice(0, 2).join(' | ')}
+              </p>
+            )}
+          </div>
+          <a
+            href="/admin/pronote"
+            className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-bold shrink-0 border border-rose-500/30 transition-colors"
+          >
+            Gérer Pronote
+          </a>
+        </div>
+      )}
 
       {/* Barre d'état & filtres */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

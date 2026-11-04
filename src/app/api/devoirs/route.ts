@@ -57,6 +57,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url)
     const targetClass = searchParams.get('class')
+    const forceSync = searchParams.get('sync') === '1' || searchParams.get('sync') === 'true'
 
     let { data: homeworks, error } = await buildHomeworksQuery(admin, targetClass)
 
@@ -64,9 +65,12 @@ export async function GET(request: NextRequest) {
       console.error('[API Devoirs GET] Database error:', error)
     }
 
-    // Auto-synchronisation Pronote si aucun devoir en base ou si la dernière synchro date de plus de 10 min
+    let syncTriggered = false
+    let syncError: string | null = null
+
+    // Auto-synchronisation Pronote si aucun devoir en base, si forceSync=true, ou si la dernière synchro date de plus de 10 min
     const nowMs = Date.now()
-    if (nowMs - lastAutoSyncHomeworkAt > 3 * 60 * 1000) {
+    if (forceSync || nowMs - lastAutoSyncHomeworkAt > 60 * 1000) {
       try {
         const { data: credsRow } = await admin
           .from('server_settings')
@@ -75,11 +79,12 @@ export async function GET(request: NextRequest) {
           .maybeSingle()
 
         const credsVal = credsRow?.value as any
-        if (credsVal?.token) {
+        if (credsVal?.token && !credsVal?.token_expired) {
           const lastSyncMs = credsVal.last_synced_at ? new Date(credsVal.last_synced_at).getTime() : 0
           const isStale = !lastSyncMs || nowMs - lastSyncMs > 10 * 60 * 1000
-          if (!homeworks || homeworks.length === 0 || isStale) {
+          if (forceSync || !homeworks || homeworks.length === 0 || isStale) {
             lastAutoSyncHomeworkAt = nowMs
+            syncTriggered = true
             await syncPronoteData()
             const refreshed = await buildHomeworksQuery(admin, targetClass)
             if (refreshed.data && refreshed.data.length > 0) {
@@ -88,9 +93,33 @@ export async function GET(request: NextRequest) {
           }
         }
       } catch (syncErr: any) {
-        console.warn('[API Devoirs GET] Auto-sync Pronote ignorée:', syncErr?.message || syncErr)
+        syncError = syncErr?.message || String(syncErr)
+        console.warn('[API Devoirs GET] Auto-sync Pronote ignorée:', syncError)
       }
     }
+
+    let pronoteInfo: any = { isConnected: false }
+    try {
+      const { data: latestCreds } = await admin
+        .from('server_settings')
+        .select('value')
+        .eq('key', 'pronote_credentials')
+        .maybeSingle()
+      const val = latestCreds?.value as any
+      if (val) {
+        pronoteInfo = {
+          isConnected: Boolean(val.token && !val.token_expired),
+          tokenExpired: Boolean(val.token_expired),
+          accountName: val.account_name || val.username || null,
+          lastSyncedAt: val.last_synced_at || null,
+          lastError: val.last_error || syncError || null,
+          lastSyncLogs: Array.isArray(val.last_sync_logs) ? val.last_sync_logs : [],
+          lastSyncErrors: Array.isArray(val.last_sync_errors) ? val.last_sync_errors : [],
+          syncTriggered,
+          syncError,
+        }
+      }
+    } catch {}
 
     // Fallback sur le miroir server_settings si la table homeworks est vide ou en erreur
     if (!homeworks || homeworks.length === 0) {
@@ -195,7 +224,7 @@ export async function GET(request: NextRequest) {
       } catch (ign) {}
     }
 
-    return NextResponse.json({ homeworks: formatted, classes: visibleClasses, studentClass })
+    return NextResponse.json({ homeworks: formatted, classes: visibleClasses, studentClass, pronote: pronoteInfo })
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

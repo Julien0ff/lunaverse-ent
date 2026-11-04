@@ -62,6 +62,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const targetClass = searchParams.get('class')
     const day = searchParams.get('day') // '6' for Samedi, '0' for Dimanche
+    const forceSync = searchParams.get('sync') === '1' || searchParams.get('sync') === 'true'
 
     let { data: courses, error } = await buildCoursesQuery(admin, targetClass, day)
 
@@ -69,9 +70,12 @@ export async function GET(request: NextRequest) {
       console.error('[API EDT GET] Database error:', error)
     }
 
-    // Auto-synchronisation Pronote si aucun cours en base ou si la dernière synchro date de plus de 10 min
+    let syncTriggered = false
+    let syncError: string | null = null
+
+    // Auto-synchronisation Pronote si aucun cours en base, si forceSync=true, ou si la dernière synchro date de plus de 10 min
     const nowMs = Date.now()
-    if (nowMs - lastAutoSyncAttemptAt > 3 * 60 * 1000) {
+    if (forceSync || nowMs - lastAutoSyncAttemptAt > 60 * 1000) {
       try {
         const { data: credsRow } = await admin
           .from('server_settings')
@@ -80,11 +84,12 @@ export async function GET(request: NextRequest) {
           .maybeSingle()
 
         const credsVal = credsRow?.value as any
-        if (credsVal?.token) {
+        if (credsVal?.token && !credsVal?.token_expired) {
           const lastSyncMs = credsVal.last_synced_at ? new Date(credsVal.last_synced_at).getTime() : 0
           const isStale = !lastSyncMs || nowMs - lastSyncMs > 10 * 60 * 1000
-          if (!courses || courses.length === 0 || isStale) {
+          if (forceSync || !courses || courses.length === 0 || isStale) {
             lastAutoSyncAttemptAt = nowMs
+            syncTriggered = true
             await syncPronoteData()
             const refreshed = await buildCoursesQuery(admin, targetClass, day)
             if (refreshed.data && refreshed.data.length > 0) {
@@ -93,9 +98,34 @@ export async function GET(request: NextRequest) {
           }
         }
       } catch (syncErr: any) {
-        console.warn('[API EDT GET] Auto-sync Pronote ignorée:', syncErr?.message || syncErr)
+        syncError = syncErr?.message || String(syncErr)
+        console.warn('[API EDT GET] Auto-sync Pronote ignorée:', syncError)
       }
     }
+
+    // Récupérer l'état Pronote actuel pour le diagnostic côté client
+    let pronoteInfo: any = { isConnected: false }
+    try {
+      const { data: latestCreds } = await admin
+        .from('server_settings')
+        .select('value')
+        .eq('key', 'pronote_credentials')
+        .maybeSingle()
+      const val = latestCreds?.value as any
+      if (val) {
+        pronoteInfo = {
+          isConnected: Boolean(val.token && !val.token_expired),
+          tokenExpired: Boolean(val.token_expired),
+          accountName: val.account_name || val.username || null,
+          lastSyncedAt: val.last_synced_at || null,
+          lastError: val.last_error || syncError || null,
+          lastSyncLogs: Array.isArray(val.last_sync_logs) ? val.last_sync_logs : [],
+          lastSyncErrors: Array.isArray(val.last_sync_errors) ? val.last_sync_errors : [],
+          syncTriggered,
+          syncError,
+        }
+      }
+    } catch {}
 
     // Fallback sur le miroir server_settings si la table timetable_courses est vide ou en erreur
     if (!courses || courses.length === 0) {
@@ -186,7 +216,7 @@ export async function GET(request: NextRequest) {
       return !HIDDEN_CLASSES.includes(clean)
     })
 
-    return NextResponse.json({ courses: filteredCourses, classes: visibleClasses, studentClass })
+    return NextResponse.json({ courses: filteredCourses, classes: visibleClasses, studentClass, pronote: pronoteInfo })
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

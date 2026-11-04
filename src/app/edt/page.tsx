@@ -87,6 +87,7 @@ export default function TimetablePage() {
   const [selectedDay, setSelectedDay] = useState<number>(6) // Samedi (6) par défaut, ou -1 pour tous
   const [lastSync, setLastSync] = useState<string>('')
   const [apiStudentClass, setApiStudentClass] = useState<string | null>(null)
+  const [pronoteStatus, setPronoteStatus] = useState<any>(null)
   const initialClassSet = useRef(false)
   const initialDaySet = useRef(false)
 
@@ -142,10 +143,10 @@ export default function TimetablePage() {
     { day: 0, label: 'Dimanche' },
   ], [])
 
-  const loadData = async () => {
+  const loadData = async (forceSync = false) => {
     try {
       setLoading(true)
-      const res = await fetch('/api/edt')
+      const res = await fetch(forceSync ? '/api/edt?sync=1' : '/api/edt')
       if (res.ok) {
         const contentType = res.headers.get('content-type')
         if (contentType && contentType.includes('application/json')) {
@@ -153,6 +154,10 @@ export default function TimetablePage() {
           setCourses(data.courses || [])
           if (data.studentClass) {
             setApiStudentClass(data.studentClass)
+          }
+          if (data.pronote) {
+            setPronoteStatus(data.pronote)
+            console.log('[EDT] Pronote diagnostics:', data.pronote, 'courses:', (data.courses || []).length)
           }
 
           // Filtrer les classes pour exclure les classes masquées (2GT1, 3PM, 2PRO1)
@@ -280,20 +285,58 @@ export default function TimetablePage() {
         {/* Indicateur de synchro Pronote & Bouton Actualiser */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-discord-muted">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span
+              className={clsx(
+                "w-2 h-2 rounded-full",
+                pronoteStatus?.tokenExpired || pronoteStatus?.lastError
+                  ? "bg-rose-400"
+                  : pronoteStatus && !pronoteStatus.isConnected
+                  ? "bg-amber-400"
+                  : "bg-emerald-400 animate-pulse"
+              )}
+            />
             <span>Miroir Pronote</span>
             {lastSync && <span className="text-white/40">({lastSync})</span>}
           </div>
           <button
-            onClick={loadData}
+            onClick={() => loadData(true)}
             disabled={loading}
             className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white transition-colors border border-white/10 disabled:opacity-50"
-            title="Rafraîchir"
+            title="Forcer la synchronisation Pronote"
           >
             <RefreshCw className={clsx("w-4 h-4", loading && "animate-spin")} />
           </button>
         </div>
       </div>
+
+      {/* Alerte diagnostic Pronote pour le staff si erreur ou session expirée */}
+      {isAdmin && pronoteStatus && (pronoteStatus.tokenExpired || pronoteStatus.lastError || !pronoteStatus.isConnected) && (
+        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold text-white">
+                {pronoteStatus.tokenExpired
+                  ? 'La session Pronote a expiré ou nécessite un réappairage QR Code.'
+                  : !pronoteStatus.isConnected
+                  ? 'Aucun compte Pronote actif n’est associé à l’ENT.'
+                  : `Alerte synchronisation Pronote : ${pronoteStatus.lastError}`}
+              </p>
+              {Array.isArray(pronoteStatus.lastSyncErrors) && pronoteStatus.lastSyncErrors.length > 0 && (
+                <p className="text-rose-300/80 font-mono text-[11px]">
+                  {pronoteStatus.lastSyncErrors.slice(0, 2).join(' | ')}
+                </p>
+              )}
+            </div>
+          </div>
+          <a
+            href="/admin/pronote"
+            className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-bold shrink-0 border border-rose-500/30 transition-colors"
+          >
+            Gérer Pronote
+          </a>
+        </div>
+      )}
 
       {/* Barre de sélection : Jour & Vue */}
       <div className="glass-card p-4 flex flex-col lg:flex-row items-center justify-between gap-4">
