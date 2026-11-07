@@ -12,6 +12,7 @@ import {
   TimetableClassLesson,
   AccountKind,
   news,
+  homepage,
 } from './pawnote/index.js'
 import { createSupabaseAdmin } from './supabase-admin'
 import crypto, { randomUUID } from 'crypto'
@@ -45,11 +46,19 @@ export function matchPronoteToEntClass(
   const upper = trimmed.toUpperCase()
   const clean = upper.replace(/[^A-Z0-9]/g, '')
 
-  // 1. Mappings connus pour la classe de 3ème (3eA, 3GA, 3A, 3EA, 3ème A, 3eme A, 3°A, etc.)
+  // 1. Mappings connus pour la classe de 3ème (3eA, 3GA, 3A, 3EA, 3ème A, 3eme A, 3°A, groupes -3G, etc.)
   const is3A =
-    ['3EA', '3GA', '3A', '3EMEA', '3MEA', '3E', '3'].includes(clean) ||
+    ['3EA', '3GA', '3A', '3EMEA', '3MEA', '3E', '3', '3G'].includes(clean) ||
     (clean.startsWith('3') && (clean.includes('A') || clean.includes('GA') || clean.includes('EA'))) ||
-    upper.includes('3EME') || upper.includes('3ÈME') || upper.includes('3È') || upper.includes('3°') || upper.includes('TROISIEME')
+    upper.endsWith('-3G') ||
+    upper.endsWith(' 3G') ||
+    upper.includes('3GA') ||
+    upper.includes('3EA') ||
+    upper.includes('3EME') ||
+    upper.includes('3ÈME') ||
+    upper.includes('3È') ||
+    upper.includes('3°') ||
+    upper.includes('TROISIEME')
 
   if (is3A) {
     const found = registeredClasses.find(c => {
@@ -405,8 +414,9 @@ export async function syncPronoteData() {
   const hasDoubleAuth = Boolean((session as any).authData?.actionsDoubleAuth)
   const daActions = Array.isArray((session as any).doubleAuthActions) ? (session as any).doubleAuthActions : []
   const daModes = Array.isArray((session as any).doubleAuthModes) ? (session as any).doubleAuthModes : []
+  const uRes = (session as any).userResource
   syncLogs.push(
-    `Session: user=${session.user?.name || creds.username} (kind=${creds.kind}), sem=${baseWeek}, onglets=[${authTabs.join(',')}], 2FA=${hasDoubleAuth ? `oui (actions=[${daActions.join(',')}], modes=[${daModes.join(',')}])` : 'non'}${creds.pin ? ' (PIN configuré)' : ' (SANS PIN)'}`
+    `Session: user=${session.user?.name || creds.username} (kind=${creds.kind}, resG=${uRes?.kind ?? '?'}, resN=${uRes?.id ?? '?'}), sem=${baseWeek}, onglets=[${authTabs.join(',')}], 2FA=${hasDoubleAuth ? `oui (actions=[${daActions.join(',')}], modes=[${daModes.join(',')}])` : 'non'}${creds.pin ? ' (PIN configuré)' : ' (SANS PIN)'}`
   )
   if ((session as any).doubleAuthError) {
     syncErrors.push(`Erreur 2FA PIN: ${(session as any).doubleAuthError}`)
@@ -587,18 +597,25 @@ export async function syncPronoteData() {
   }
 
   const isStaff = Number(creds.kind) === 14 || Number(creds.kind) === 15 || Number(creds.kind) === 16
-  let pronoteClassesToFetch: Array<{ id: string | number; name: string; kind: number }> = []
+  let pronoteClassesToFetch: Array<{ id: string | number; pronoteName: string; entName: string; kind: number }> = []
+  let pronoteGroupsToFetch: Array<{ id: string | number; pronoteName: string; entName: string; kind: number }> = []
   const availablePronoteClasses: Array<{ id: string | number; name: string; kind: number }> = []
+
+  const isMaskedClass = (name: string) => {
+    const cleanName = String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+    return ['2gt1', '2gt', '3pm', '2pro1', '2pro'].includes(cleanName)
+  }
 
   const isValidPronoteClass = (name: any, id: any) => {
     const sName = String(name || '').trim()
-    const sId = String(id ?? '').trim()
+    const sId = String(id ?? '').trim().replace(/^#/, '')
     if (!sName || !sId || sId === '0' || sName === 'photo.jpg') return false
-    if (sId.startsWith('#93#') || sId.startsWith('#105#')) return false
+    if (sId.startsWith('74#') || sId.startsWith('93#') || sId.startsWith('105#')) return false
     const low = sName.toLowerCase()
     if (
       low.startsWith('trimestre') ||
       low.startsWith('semestre') ||
+      low.startsWith('mestre') ||
       low.startsWith('période') ||
       low.startsWith('periode') ||
       low.includes('maîtrise') ||
@@ -607,7 +624,13 @@ export async function syncPronoteData() {
       low.includes('fragile') ||
       low.includes('satisfaisant') ||
       low === 'année' ||
-      low === 'annee'
+      low === 'annee' ||
+      low.startsWith('année ') ||
+      low.startsWith('hors période') ||
+      low.startsWith('brevet') ||
+      low.startsWith('bac ') ||
+      low.startsWith('contrôle') ||
+      low.startsWith('diplôme')
     ) {
       return false
     }
@@ -618,7 +641,10 @@ export async function syncPronoteData() {
     if (!item) return
     const id = item.id ?? item.N
     const name = item.name ?? item.L
-    const kind = item.kind ?? item.G ?? 1
+    const cleanId = String(id ?? '').trim().replace(/^#/, '')
+    let kind = item.kind ?? item.G ?? 1
+    if (cleanId.startsWith('60#')) kind = 2
+    else if (cleanId.startsWith('23#')) kind = 1
     if (isValidPronoteClass(name, id)) {
       if (!availablePronoteClasses.some(c => String(c.id) === String(id) || c.name === name)) {
         availablePronoteClasses.push({ id, name, kind })
@@ -632,8 +658,9 @@ export async function syncPronoteData() {
 
   const hasMatchingRpClass = () =>
     availablePronoteClasses.some(pc =>
-      registeredClasses.some(rc => matchPronoteToEntClass(pc.name, [rc]) === rc.name && matchPronoteToEntClass(pc.name, [rc]) !== pc.name) ||
-      ['3ea', '3ga', '3a', '3emea'].includes(String(pc.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+      !isMaskedClass(pc.name) &&
+      (['3ea', '3ga', '3a', '3emea'].includes(String(pc.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')) ||
+        pc.kind === 1)
     )
 
   if (isStaff && (availablePronoteClasses.length === 0 || !hasMatchingRpClass())) {
@@ -674,43 +701,55 @@ export async function syncPronoteData() {
   }
 
   if (availablePronoteClasses.length > 0) {
-    syncLogs.push(`Pronote: ${availablePronoteClasses.length} classe(s) détectée(s) : ${availablePronoteClasses.map(c => `${c.name} (#${c.id})`).join(', ')}`)
+    syncLogs.push(`Pronote: ${availablePronoteClasses.length} ressource(s) détectée(s) : ${availablePronoteClasses.map(c => `${c.name} [G=${c.kind}, id=${c.id}]`).join(', ')}`)
 
-    const clean = (s: string) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '')
-    for (const entClass of registeredClasses) {
-      const entClean = clean(entClass.name)
-      let found = availablePronoteClasses.find(pc => clean(pc.name) === entClean)
-      if (!found) {
-        found = availablePronoteClasses.find(
-          pc =>
-            clean(pc.name).includes(entClean) ||
-            entClean.includes(clean(pc.name)) ||
-            matchPronoteToEntClass(pc.name, registeredClasses) === entClass.name
-        )
-      }
-      if (found && !pronoteClassesToFetch.some(p => String(p.id) === String(found!.id))) {
-        pronoteClassesToFetch.push({
-          id: found.id,
-          name: entClass.name,
-          kind: found.kind || 1,
-        })
+    for (const pc of availablePronoteClasses) {
+      if (isMaskedClass(pc.name)) continue
+      const mappedEntName = matchPronoteToEntClass(pc.name, registeredClasses)
+      if (isMaskedClass(mappedEntName)) continue
+      const targetEntName = mappedEntName && mappedEntName !== pc.name ? mappedEntName : defaultVisibleClass
+
+      if (pc.kind === 2 || String(pc.id).replace(/^#/, '').startsWith('60#')) {
+        if (!pronoteGroupsToFetch.some(g => String(g.id) === String(pc.id))) {
+          pronoteGroupsToFetch.push({
+            id: pc.id,
+            pronoteName: pc.name,
+            entName: targetEntName,
+            kind: 2,
+          })
+        }
+      } else {
+        if (!pronoteClassesToFetch.some(p => String(p.id) === String(pc.id))) {
+          pronoteClassesToFetch.push({
+            id: pc.id,
+            pronoteName: pc.name,
+            entName: targetEntName,
+            kind: pc.kind || 1,
+          })
+        }
       }
     }
 
-    if (pronoteClassesToFetch.length === 0) {
-      pronoteClassesToFetch = availablePronoteClasses.filter(
-        pc => !['2gt1', '3pm', '2pro1'].includes(pc.name.toLowerCase().replace(/[^a-z0-9]/g, ''))
-      )
-      if (pronoteClassesToFetch.length === 0) {
-        pronoteClassesToFetch = availablePronoteClasses
-      }
-    }
-    syncLogs.push(`Classes ciblées pour la consultation EDT : ${pronoteClassesToFetch.map(c => `${c.name} (#${c.id})`).join(', ')}`)
+    syncLogs.push(
+      `Classes ciblées EDT : ${pronoteClassesToFetch.map(c => `${c.pronoteName} -> ${c.entName} (G=${c.kind})`).join(', ') || 'aucune'}${pronoteGroupsToFetch.length > 0 ? ` | Groupes 3G : ${pronoteGroupsToFetch.map(g => g.pronoteName).join(', ')}` : ''}`
+    )
   } else if (isStaff) {
     syncLogs.push(`Compte ${Number(creds.kind) === 14 ? 'Vie Scolaire' : 'Staff'} connecté. Interrogation directe de l'emploi du temps et du cahier de textes.`)
   }
 
-  for (const weekNum of weeksToFetch) {
+  const skippedWeekdayLessons: string[] = []
+  const processLessonWithDiag = (item: any, fallbackClassName = '') => {
+    if (item && item.is === 'lesson' && item.startDate) {
+      const d = new Date(item.startDate)
+      if (!isNaN(d.getTime()) && d.getDay() !== 6 && d.getDay() !== 0) {
+        const dayNames = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
+        skippedWeekdayLessons.push(`${item.subject?.name || 'Cours'} (${dayNames[d.getDay()]} ${d.toLocaleDateString('fr-FR')})`)
+      }
+    }
+    processLesson(item, fallbackClassName)
+  }
+
+  const fetchWeekData = async (weekNum: number) => {
     let weekCoursesReceived = 0
 
     if (pronoteClassesToFetch.length > 0) {
@@ -718,22 +757,24 @@ export async function syncPronoteData() {
         if (pClass.id === undefined || pClass.id === null || pClass.id === 0 || pClass.id === '0' || pClass.id === '') {
           continue
         }
-        const classResource = { G: pClass.kind || 1, N: pClass.id, L: pClass.name }
+        const classResource = { G: pClass.kind || 1, N: pClass.id, L: pClass.pronoteName }
         try {
           const timetable = await timetableFromWeek(session, weekNum, classResource)
           const classesCount = timetable?.classes?.length || 0
           if (classesCount > 0) {
             weekCoursesReceived += classesCount
-            syncLogs.push(`Semaine ${weekNum} (${pClass.name}): ${classesCount} cours reçus de Pronote`)
+            syncLogs.push(`Semaine ${weekNum} (${pClass.pronoteName}): ${classesCount} cours reçus de Pronote`)
+          } else if (weekNum === baseWeek && (timetable as any)?._rawKeys) {
+            syncLogs.push(`Diag EDT sem ${weekNum} (${pClass.pronoteName}): 0 cours (clés: [${(timetable as any)._rawKeys.join(', ')}])`)
           }
           for (const item of timetable?.classes || []) {
-            processLesson(item, pClass.name)
+            processLessonWithDiag(item, pClass.entName)
           }
         } catch (errClassWeek: any) {
           if (isSessionDeadError(errClassWeek)) {
             try { await reconnectSession() } catch { }
           }
-          const errMsg = `Erreur EDT semaine ${weekNum} (classe ${pClass.name}): ${errClassWeek?.message || errClassWeek}`
+          const errMsg = `Erreur EDT semaine ${weekNum} (classe ${pClass.pronoteName}): ${errClassWeek?.message || errClassWeek}`
           syncErrors.push(errMsg)
           console.warn(`[PronoteSync] ${errMsg}`)
         }
@@ -742,9 +783,9 @@ export async function syncPronoteData() {
         try {
           const classAssignments = await (assignmentsFromWeek as any)(session, weekNum, undefined, classResource)
           if (Array.isArray(classAssignments) && classAssignments.length > 0) {
-            syncLogs.push(`Semaine ${weekNum} (${pClass.name}): ${classAssignments.length} devoir(s) reçu(s)`)
+            syncLogs.push(`Semaine ${weekNum} (${pClass.pronoteName}): ${classAssignments.length} devoir(s) reçu(s)`)
             for (const assign of classAssignments) {
-              processAssignment(assign, pClass.name)
+              processAssignment(assign, pClass.entName)
             }
           }
         } catch (errClassHw: any) {
@@ -755,16 +796,49 @@ export async function syncPronoteData() {
       }
     }
 
-    // Fallback ou compte Élève/Enseignant (ou si la requête par classe n'a renvoyé aucun cours)
+    // Si la classe 3GA n'a retourné aucun cours sur cette semaine et qu'on a des groupes (-3G), interroger les groupes
+    if (weekCoursesReceived === 0 && pronoteGroupsToFetch.length > 0) {
+      for (const pGroup of pronoteGroupsToFetch) {
+        const groupResource = { G: pGroup.kind || 2, N: pGroup.id, L: pGroup.pronoteName }
+        try {
+          const timetable = await timetableFromWeek(session, weekNum, groupResource)
+          const classesCount = timetable?.classes?.length || 0
+          if (classesCount > 0) {
+            weekCoursesReceived += classesCount
+            syncLogs.push(`Semaine ${weekNum} (groupe ${pGroup.pronoteName}): ${classesCount} cours reçus de Pronote`)
+          }
+          for (const item of timetable?.classes || []) {
+            processLessonWithDiag(item, pGroup.entName)
+          }
+        } catch (errGrp: any) {
+          if (isSessionDeadError(errGrp)) {
+            try { await reconnectSession() } catch { }
+          }
+        }
+
+        try {
+          const grpAssignments = await (assignmentsFromWeek as any)(session, weekNum, undefined, groupResource)
+          if (Array.isArray(grpAssignments) && grpAssignments.length > 0) {
+            syncLogs.push(`Semaine ${weekNum} (groupe ${pGroup.pronoteName}): ${grpAssignments.length} devoir(s) reçu(s)`)
+            for (const assign of grpAssignments) {
+              processAssignment(assign, pGroup.entName)
+            }
+          }
+        } catch {}
+      }
+    }
+
+    // Fallback ou compte Élève/Enseignant (ou si la requête par classe/groupe n'a renvoyé aucun cours)
     if (pronoteClassesToFetch.length === 0 || weekCoursesReceived === 0) {
       try {
         const timetable = await timetableFromWeek(session, weekNum)
         const classesCount = timetable?.classes?.length || 0
         if (classesCount > 0) {
-          syncLogs.push(`Semaine ${weekNum}: ${classesCount} cours reçus de Pronote`)
+          weekCoursesReceived += classesCount
+          syncLogs.push(`Semaine ${weekNum} (compte): ${classesCount} cours reçus de Pronote`)
         }
         for (const item of timetable?.classes || []) {
-          processLesson(item)
+          processLessonWithDiag(item)
         }
       } catch (errWeek: any) {
         if (isSessionDeadError(errWeek)) {
@@ -798,6 +872,42 @@ export async function syncPronoteData() {
         console.warn(`[PronoteSync] ${errMsg}`)
       }
     }
+
+    return weekCoursesReceived
+  }
+
+  for (const weekNum of weeksToFetch) {
+    await fetchWeekData(weekNum)
+  }
+
+  // Fallback PageAccueil (onglet 7) + scan des premières semaines si aucun cours n'a été trouvé sur weeksToFetch
+  if (preparedCourses.length === 0) {
+    try {
+      const home: any = await homepage(session)
+      const homeLessons = home?.timetable?.classes || []
+      const homeHws = home?.homeworks || []
+      if (homeLessons.length > 0 || homeHws.length > 0) {
+        syncLogs.push(`PageAccueil: ${homeLessons.length} cours et ${homeHws.length} devoir(s) trouvés`)
+        for (const item of homeLessons) processLessonWithDiag(item)
+        for (const hw of homeHws) processAssignment(hw)
+      }
+    } catch (homeErr: any) {
+      syncLogs.push(`Note PageAccueil: ${homeErr?.message || homeErr}`)
+    }
+  }
+
+  if (preparedCourses.length === 0) {
+    const extraWeeks = [1, 2, 3, 4, 5, 6].filter(w => !weeksToFetch.includes(w))
+    for (const w of extraWeeks) {
+      const count = await fetchWeekData(w)
+      if (count > 0 && preparedCourses.length > 0) break
+    }
+  }
+
+  if (preparedCourses.length === 0 && skippedWeekdayLessons.length > 0) {
+    syncLogs.push(`Note: ${skippedWeekdayLessons.length} cours hors week-end ignorés (${skippedWeekdayLessons.slice(0, 5).join(', ')})`)
+  } else if (preparedCourses.length === 0) {
+    syncLogs.push(`Note: Aucun cours retourné par Pronote sur les semaines [${weeksToFetch.join(', ')}] ni [1..6].`)
   }
 
   // Inspecter les cahiers de textes attachés directement aux cours du week-end (lesson.lessonResourceID)

@@ -22710,14 +22710,15 @@ var ve = async (e2, s2, t2, n2) => {
 
   const isValidClassCandidate = (name, id) => {
     const sName = String(name || "").trim();
-    const sId = String(id ?? "").trim();
+    const sId = String(id ?? "").trim().replace(/^#/, "");
     if (!sName || !sId || sId === "0" || sName === "photo.jpg") return false;
-    // Reject Pronote non-class entity prefixes (#93# = NiveauxDAcquisitions, #105# = Periodes)
-    if (sId.startsWith("#93#") || sId.startsWith("#105#")) return false;
+    // Reject Pronote non-class entity prefixes (74# = JoursFeries, 93# = NiveauxDAcquisitions, 105# = Periodes)
+    if (sId.startsWith("74#") || sId.startsWith("93#") || sId.startsWith("105#")) return false;
     const low = sName.toLowerCase();
     if (
       low.startsWith("trimestre") ||
       low.startsWith("semestre") ||
+      low.startsWith("mestre") ||
       low.startsWith("période") ||
       low.startsWith("periode") ||
       low.includes("maîtrise") ||
@@ -22726,7 +22727,13 @@ var ve = async (e2, s2, t2, n2) => {
       low.includes("fragile") ||
       low.includes("satisfaisant") ||
       low === "année" ||
-      low === "annee"
+      low === "annee" ||
+      low.startsWith("année ") ||
+      low.startsWith("hors période") ||
+      low.startsWith("brevet") ||
+      low.startsWith("bac ") ||
+      low.startsWith("contrôle") ||
+      low.startsWith("diplôme")
     ) {
       return false;
     }
@@ -22748,7 +22755,10 @@ var ve = async (e2, s2, t2, n2) => {
     }
     const name = c.L || c.name;
     const id = c.N ?? c.id;
-    const kind = c.G ?? c.kind ?? 1;
+    const cleanId = String(id ?? "").trim().replace(/^#/, "");
+    let kind = c.G ?? c.kind ?? 1;
+    if (cleanId.startsWith("60#")) kind = 2;
+    else if (cleanId.startsWith("23#")) kind = 1;
     if (isValidClassCandidate(name, id)) {
       if (!collectedClasses.some((x) => String(x.id) === String(id) || x.name === name)) {
         collectedClasses.push({ id, name, kind });
@@ -23009,19 +23019,37 @@ var Ue = async (e2, s2, t2, n2, targetResource = null) => {
     baseData = {
       ...baseData,
       ...Fs("ressource", cleanRes),
-      ...(cleanRes.G === 1 ? Fs("classe", cleanRes) : {})
+      ...(cleanRes.G === 1 ? Fs("classe", cleanRes) : {}),
+      ...(cleanRes.G === 2 ? Fs("groupe", cleanRes) : {})
     };
   }
-  try {
-    const a2 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: s2 }, [i2.data]: baseData });
-    return (await a2.send()).data[i2.data];
-  } catch (err) {
-    if (targetResource) {
-      const a3 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: s2 }, [i2.data]: { domaine } });
-      return (await a3.send()).data[i2.data];
+  const authTabs = e2.user?.authorizations?.tabs || [];
+  const candidateTabs = [];
+  for (const t of [s2, 88, 89, 52, 90]) {
+    if (!candidateTabs.includes(t) && (authTabs.length === 0 || authTabs.includes(t))) {
+      candidateTabs.push(t);
     }
-    throw err;
   }
+  if (candidateTabs.length === 0) candidateTabs.push(s2, 52, 88, 89);
+
+  let lastErr = null;
+  for (const tabToTry of candidateTabs) {
+    try {
+      const a2 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: tabToTry }, [i2.data]: baseData });
+      return (await a2.send()).data[i2.data];
+    } catch (err) {
+      lastErr = err;
+      if (targetResource) {
+        try {
+          const a3 = new Y(e2, "PageCahierDeTexte", { [i2.signature]: { onglet: tabToTry }, [i2.data]: { domaine } });
+          return (await a3.send()).data[i2.data];
+        } catch (err2) {
+          lastErr = err2;
+        }
+      }
+    }
+  }
+  throw lastErr;
 };
 var Ge = async (e2, s2, t2, n2, targetResource = null) => {
   t2 = Ie(t2), n2 = Ie(n2);
@@ -23301,26 +23329,114 @@ var vs = async (e2, s2, t2 = { delete: false, markAsRead: true, onlyMarkAsRead: 
 var Es = async (e2, s2, t2) => {
   s2.read !== t2 && (await vs(e2, s2, { onlyMarkAsRead: true, markAsRead: t2, delete: false }), s2.read = t2);
 };
-var ys = (e2, s2) => ({ id: e2.N, title: e2.L, category: s2.find((s3) => s3.id === e2.categorie.V.N), creationDate: te(e2.dateCreation.V), startDate: te(e2.dateDebut.V), endDate: te(e2.dateFin.V), author: e2.auteur, public: e2.public.V, read: e2.lue });
-var Ms = (e2) => ({ value: e2.L, position: e2.rang, isTextInput: !!e2.estReponseLibre });
-var Ps = (e2, s2) => {
-  const t2 = e2.genreReponse, n2 = e2.reponse.V.avecReponse;
-  let i2, a2;
-  return n2 && e2.reponse.V.valeurReponse && ("string" == typeof e2.reponse.V.valeurReponse ? a2 = e2.reponse.V.valeurReponse : (i2 = m(e2.reponse.V.valeurReponse.V), a2 = e2.reponse.V.valeurReponseLibre)), { id: e2.N, fullTitle: e2.L, title: e2.titre, position: e2.rang, kind: t2, maximumLength: e2.tailleReponse, shouldRespectMaximumChoices: e2.avecMaximum, maximumChoices: e2.nombreReponsesMax, content: e2.texte.V, attachments: e2.listePiecesJointes.V.map((e3) => ue(e3, s2)), answerID: e2.reponse.V.N, answered: n2, shouldAnswer: e2.reponse.V.estReponseAttendue, answerDate: e2.reponse.V.reponduLe?.V && te(e2.reponse.V.reponduLe.V), choices: t2 === _.TextInput ? [] : e2.listeChoix.V.map(Ms), selectedAnswers: i2, textInputAnswer: a2 };
+var ys = (e2, s2) => {
+  const catId = e2?.categorie?.V?.N ?? e2?.categorie?.N;
+  const dateCreatRaw = e2?.dateCreation?.V || e2?.dateCreation || e2?.dateDebut?.V || e2?.dateDebut;
+  const dateDebutRaw = e2?.dateDebut?.V || e2?.dateDebut || dateCreatRaw;
+  const dateFinRaw = e2?.dateFin?.V || e2?.dateFin;
+  return {
+    id: e2?.N,
+    title: e2?.L ?? "",
+    category: Array.isArray(s2) ? s2.find((s3) => s3?.id === catId) : void 0,
+    creationDate: dateCreatRaw ? te(dateCreatRaw) : /* @__PURE__ */ new Date(),
+    startDate: dateDebutRaw ? te(dateDebutRaw) : /* @__PURE__ */ new Date(),
+    endDate: dateFinRaw ? te(dateFinRaw) : void 0,
+    author: e2?.auteur ?? e2?.public?.V?.L ?? "",
+    public: e2?.public?.V ?? e2?.public ?? {},
+    read: e2?.lue ?? false
+  };
 };
-var xs = (e2, s2, t2) => ({ is: "information", ...ys(e2, t2), question: Ps(e2.listeQuestions.V[0], s2), get attachments() {
-  return this.question.attachments;
-}, get acknowledged() {
-  return this.question.answered;
-}, get acknowledgedDate() {
-  return this.question.answerDate;
-}, get needToAcknowledge() {
-  return this.question.shouldAnswer;
-}, get content() {
-  return this.question.content;
-} });
-var Vs = (e2) => ({ id: e2.N, name: e2.L, default: e2.estDefaut ?? false });
-var Ss = (e2, s2, t2) => ({ is: "survey", ...ys(e2, t2), questions: e2.listeQuestions.V.map((e3) => Ps(e3, s2)), isAnonymous: e2.reponseAnonyme });
+var Ms = (e2) => ({ value: e2?.L ?? "", position: e2?.rang ?? 0, isTextInput: !!e2?.estReponseLibre });
+var Ps = (e2, s2) => {
+  if (!e2 || typeof e2 !== "object") {
+    return {
+      id: "",
+      fullTitle: "",
+      title: "",
+      position: 0,
+      kind: 0,
+      content: "",
+      attachments: [],
+      answered: false,
+      shouldAnswer: false,
+      choices: []
+    };
+  }
+  const t2 = e2.genreReponse ?? 0;
+  const repObj = e2.reponse?.V || e2.reponse || {};
+  const n2 = Boolean(repObj.avecReponse);
+  let i2, a2;
+  if (n2 && repObj.valeurReponse) {
+    if ("string" == typeof repObj.valeurReponse) {
+      a2 = repObj.valeurReponse;
+    } else if (typeof repObj.valeurReponse?.V === "string") {
+      i2 = m(repObj.valeurReponse.V);
+      a2 = repObj.valeurReponseLibre;
+    }
+  }
+  const texteContent = typeof e2.texte === "string" ? e2.texte : (e2.texte?.V ?? e2.descriptif?.V ?? e2.descriptif ?? "");
+  const pjList = e2.listePiecesJointes?.V || e2.listePiecesJointes || [];
+  const choixList = e2.listeChoix?.V || e2.listeChoix || [];
+  const reponduRaw = repObj.reponduLe?.V || repObj.reponduLe;
+  return {
+    id: e2.N,
+    fullTitle: e2.L ?? "",
+    title: e2.titre ?? e2.L ?? "",
+    position: e2.rang ?? 0,
+    kind: t2,
+    maximumLength: e2.tailleReponse,
+    shouldRespectMaximumChoices: e2.avecMaximum,
+    maximumChoices: e2.nombreReponsesMax,
+    content: texteContent,
+    attachments: Array.isArray(pjList) ? pjList.map((e3) => ue(e3, s2)) : [],
+    answerID: repObj.N,
+    answered: n2,
+    shouldAnswer: Boolean(repObj.estReponseAttendue),
+    answerDate: reponduRaw ? te(reponduRaw) : void 0,
+    choices: t2 === _.TextInput || !Array.isArray(choixList) ? [] : choixList.map(Ms),
+    selectedAnswers: i2,
+    textInputAnswer: a2
+  };
+};
+var xs = (e2, s2, t2) => {
+  const qList = e2?.listeQuestions?.V || e2?.listeQuestions || [];
+  const firstQ = qList[0] || {
+    N: e2?.N,
+    L: e2?.L,
+    texte: e2?.texte || e2?.descriptif || { V: "" },
+    listePiecesJointes: e2?.listePiecesJointes
+  };
+  return {
+    is: "information",
+    ...ys(e2, t2),
+    question: Ps(firstQ, s2),
+    get attachments() {
+      return this.question.attachments;
+    },
+    get acknowledged() {
+      return this.question.answered;
+    },
+    get acknowledgedDate() {
+      return this.question.answerDate;
+    },
+    get needToAcknowledge() {
+      return this.question.shouldAnswer;
+    },
+    get content() {
+      return this.question.content;
+    }
+  };
+};
+var Vs = (e2) => ({ id: e2?.N, name: e2?.L ?? "", default: e2?.estDefaut ?? false });
+var Ss = (e2, s2, t2) => {
+  const qList = e2?.listeQuestions?.V || e2?.listeQuestions || [];
+  return {
+    is: "survey",
+    ...ys(e2, t2),
+    questions: Array.isArray(qList) ? qList.map((e3) => Ps(e3, s2)) : [],
+    isAnonymous: Boolean(e2?.reponseAnonyme)
+  };
+};
 var Ns = (e2) => {
   const [s2, t2] = e2.NbrHeures.split("h").map(Number), n2 = e2.estMotifNonEncoreConnu;
   return { id: e2.N, startDate: te(e2.dateDebut.V), endDate: te(e2.dateFin.V), justified: e2.justifie, opened: e2.ouverte, hoursMissed: s2, minutesMissed: t2, daysMissed: e2.NbrJours, shouldParentsJustify: e2.aJustifierParParents, administrativelyFixed: e2.reglee, isReasonUnknown: n2, reason: !n2 && e2.listeMotifs.V[0].L };
@@ -23486,7 +23602,7 @@ var Gs = async (e2, s2 = {}, targetResource = null) => {
     L: resObj.L ?? resObj.name ?? ""
   };
 
-  const makePayload = (curTab) => {
+  const makePayload = (curTab, includeEdt = true) => {
     const payload = {
       estEDTAnnuel: false,
       estEDTPermanence: false,
@@ -23496,12 +23612,12 @@ var Gs = async (e2, s2 = {}, targetResource = null) => {
       avecInfosPrefsGrille: true,
       avecConseilDeClasse: true,
       avecCoursSortiePeda: true,
-      avecDisponibilites: !isStaff,
+      avecDisponibilites: true,
       avecRetenuesEleve: true,
       ...Fs("ressource", cleanRes),
       ...s2
     };
-    if (curTab === 16 && (!isStaff || cleanRes.G === 4 || cleanRes.G === 3)) {
+    if (curTab === 16 && includeEdt) {
       payload.edt = { G: 16, L: "Emploi du temps" };
     } else {
       delete payload.edt;
@@ -23510,23 +23626,33 @@ var Gs = async (e2, s2 = {}, targetResource = null) => {
     return payload;
   };
 
-  const executeTab = async (curTab) => {
-    const payload = makePayload(curTab);
+  const executeTab = async (curTab, includeEdt = true) => {
+    const payload = makePayload(curTab, includeEdt);
     const n2 = new Y(e2, "PageEmploiDuTemps", {
       [t2.signature]: { onglet: curTab },
       [t2.data]: payload
     });
     const a2 = await n2.send();
-    return Us(a2.data[t2.data], e2);
+    const rawData = a2.data[t2.data];
+    const parsed = Us(rawData, e2);
+    parsed._rawKeys = rawData ? Object.keys(rawData) : [];
+    return parsed;
   };
 
   try {
-    return await executeTab(tabId);
+    const res1 = await executeTab(tabId, true);
+    if (res1.classes.length === 0 && tabId === 16 && isStaff) {
+      try {
+        const resNoEdt = await executeTab(16, false);
+        if (resNoEdt.classes.length > 0) return resNoEdt;
+      } catch (ign) {}
+    }
+    return res1;
   } catch (err) {
     const msg = String(err?.message || err);
     if (msg.includes("droits sont insuffisants") || err instanceof u) {
       const altTab = tabId === 60 ? 16 : 60;
-      return await executeTab(altTab);
+      return await executeTab(altTab, altTab === 16);
     }
     throw err;
   }
@@ -23557,7 +23683,8 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
 }, exports.assignmentsFromWeek = async (e2, s2, t2, targetResource = null) => {
   const isStaff = e2.information?.accountKind === M.VIE_SCOLAIRE || e2.information?.accountKind === M.DIRECTION || e2.information?.accountKind === 14 || e2.information?.accountKind === 16;
   const authTabs = e2.user?.authorizations?.tabs || [];
-  if (isStaff && authTabs.length > 0 && !authTabs.includes(88) && !authTabs.includes(89)) {
+  const hasAnyCdtTab = authTabs.length === 0 || authTabs.some((t) => [88, 89, 52, 90].includes(t));
+  if (isStaff && !hasAnyCdtTab) {
     return [];
   }
 
@@ -23577,17 +23704,22 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
     if (!exists) collected.push(hw);
   };
 
-  // 1. Try Tab 88 (PageCahierDeTexte - Travail à faire) if not Vie Scolaire (or if authorized)
-  if (!isStaff || authTabs.includes(88)) {
-    try {
-      const n2 = await Ue(e2, G.Assignments, s2, t2, targetResource);
-      const list = Be(e2, n2);
-      for (const hw of list) addHw(hw);
-    } catch (err) {}
-  }
+  // 1. Try PageCahierDeTexte (Travail à faire)
+  try {
+    const n2 = await Ue(e2, G.Assignments, s2, t2, targetResource);
+    const list = Be(e2, n2);
+    for (const hw of list) addHw(hw);
+    const cdtList = Os(e2, n2);
+    for (const item of cdtList || []) {
+      const itemGroups = Array.isArray(item.groups) ? item.groups : [];
+      if (Array.isArray(item.assignments) && item.assignments.length > 0) {
+        for (const hw of item.assignments) addHw(hw, itemGroups);
+      }
+    }
+  } catch (err) {}
 
-  // 2. Try Tab 89 (PageCahierDeTexte - Contenu des cours + Travail à faire) if Tab 88 returned nothing
-  if (collected.length === 0 && (!isStaff || authTabs.includes(89) || authTabs.length === 0)) {
+  // 2. Try PageCahierDeTexte (Contenu des cours + Travail à faire) if step 1 returned nothing
+  if (collected.length === 0) {
     try {
       const cdt = await exports.resourcesFromWeek(e2, s2, t2, targetResource);
       for (const item of cdt || []) {
@@ -23799,11 +23931,24 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   const i2 = raw?.ListeCahierDeTextes?.V?.[0] || raw?.ListeCahierDeTextes?.[0];
   return i2 ? ks(i2, e2) : null;
 }, exports.resourceAssignments = async (e2, s2) => {
-  const t2 = W(e2), n2 = new Y(e2, "donneesContenusCDT", { [t2.signature]: { onglet: G.Resources }, [t2.data]: { pourTAF: true, cahierDeTextes: { N: s2 } } });
-  const raw = (await n2.send()).data[t2.data];
-  const cdtItem = raw?.ListeCahierDeTextes?.V?.[0] || raw?.ListeCahierDeTextes?.[0];
-  const tafList = cdtItem?.ListeTravailAFaire?.V || cdtItem?.ListeTravailAFaire || raw?.ListeTravauxAFaire?.V || [];
-  return Array.isArray(tafList) ? tafList.map((s3) => _e(s3, e2)) : [];
+  const t2 = W(e2);
+  const authTabs = e2.user?.authorizations?.tabs || [];
+  const candidateTabs = [G.Resources, 52, 90, 88].filter((t, i, arr) => arr.indexOf(t) === i && (authTabs.length === 0 || authTabs.includes(t)));
+  if (candidateTabs.length === 0) candidateTabs.push(G.Resources, 52);
+  let lastErr = null;
+  for (const tabToTry of candidateTabs) {
+    try {
+      const n2 = new Y(e2, "donneesContenusCDT", { [t2.signature]: { onglet: tabToTry }, [t2.data]: { pourTAF: true, cahierDeTextes: { N: s2 } } });
+      const raw = (await n2.send()).data[t2.data];
+      const cdtItem = raw?.ListeCahierDeTextes?.V?.[0] || raw?.ListeCahierDeTextes?.[0];
+      const tafList = cdtItem?.ListeTravailAFaire?.V || cdtItem?.ListeTravailAFaire || raw?.ListeTravauxAFaire?.V || [];
+      return Array.isArray(tafList) ? tafList.map((s3) => _e(s3, e2)) : [];
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (lastErr) throw lastErr;
+  return [];
 }, exports.resourcesFromIntervals = async (e2, s2, t2, targetResource = null) => {
   const n2 = await Ge(e2, G.Resources, s2, t2, targetResource);
   return Os(e2, n2).filter((e3) => s2 <= e3.endDate && e3.endDate <= t2);
@@ -23824,35 +23969,42 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   return `${e2.information.url}/ical/${t2}.ics?icalsecurise=${s2}&version=${n2}&param=266f3d32`;
 }, exports.translateToWeekNumber = Le, exports.use = me, exports.timetableResources = async (e2) => {
   const t2 = W(e2);
-  const isVieScolaire = e2.information?.accountKind === M.VIE_SCOLAIRE;
-  const tabId = isVieScolaire ? 60 : 16;
-  const n2 = new Y(e2, "RessourceEDT", {
-    [t2.signature]: { onglet: tabId },
-    [t2.data]: {}
-  });
-  try {
-    const res = await n2.send();
-    return res.data[t2.data];
-  } catch (err) {
+  const authTabs = e2.user?.authorizations?.tabs || [];
+  const tabsToTry = [16, 60, 7].filter((t, i, arr) => arr.indexOf(t) === i && (authTabs.length === 0 || authTabs.includes(t)));
+  if (tabsToTry.length === 0) tabsToTry.push(16, 60, 7);
+  let lastErr = null;
+  for (const tabId of tabsToTry) {
     try {
-      const n3 = new Y(e2, "RessourceEDT", {
-        [t2.signature]: { onglet: 7 },
+      const n2 = new Y(e2, "RessourceEDT", {
+        [t2.signature]: { onglet: tabId },
         [t2.data]: {}
       });
-      const res3 = await n3.send();
-      return res3.data[t2.data];
-    } catch (err2) {
-      throw err;
+      const res = await n2.send();
+      return res.data[t2.data];
+    } catch (err) {
+      lastErr = err;
     }
   }
+  throw lastErr;
 }, exports.classesAndGroups = async (e2) => {
   const t2 = W(e2);
-  const n2 = new Y(e2, "listeClassesGroupes", {
-    [t2.signature]: { onglet: 60 },
-    [t2.data]: {}
-  });
-  const res = await n2.send();
-  return res.data[t2.data];
+  const authTabs = e2.user?.authorizations?.tabs || [];
+  const tabsToTry = [16, 60, 52, 7].filter((t, i, arr) => arr.indexOf(t) === i && (authTabs.length === 0 || authTabs.includes(t)));
+  if (tabsToTry.length === 0) tabsToTry.push(16, 60);
+  let lastErr = null;
+  for (const tabId of tabsToTry) {
+    try {
+      const n2 = new Y(e2, "listeClassesGroupes", {
+        [t2.signature]: { onglet: tabId },
+        [t2.data]: {}
+      });
+      const res = await n2.send();
+      return res.data[t2.data];
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
 }, exports.callPronoteFunction = async (session, functionName, payload = {}, tabId = 16) => {
   const t2 = W(session);
   const sig = t2.signature || "Signature";
