@@ -203,17 +203,29 @@ export async function pairPronoteWithQr({ qr, pin }: { qr: string | any; pin: st
   }
 
   const admin = createSupabaseAdmin()
-  const creds: PronoteCredentials = {
+  const { data: existingCredsRow } = await admin
+    .from('server_settings')
+    .select('value')
+    .eq('key', 'pronote_credentials')
+    .maybeSingle()
+  const oldCreds = (existingCredsRow?.value || {}) as any
+  const preservedPin =
+    oldCreds?.pin_verified && oldCreds?.pin && (!oldCreds?.username || oldCreds.username === refreshInfo.username)
+      ? String(oldCreds.pin)
+      : effectivePin
+
+  const creds: PronoteCredentials & { pin_verified?: boolean } = {
     url: refreshInfo.url,
     token: refreshInfo.token,
     username: refreshInfo.username,
     kind: refreshInfo.kind,
-    deviceUUID,
-    navigatorIdentifier: refreshInfo.navigatorIdentifier,
+    deviceUUID: oldCreds?.deviceUUID || deviceUUID,
+    navigatorIdentifier: refreshInfo.navigatorIdentifier || oldCreds?.navigatorIdentifier || undefined,
     connected_at: new Date().toISOString(),
     last_synced_at: null,
     account_name: (session.user as any)?.name || refreshInfo.username,
-    pin: effectivePin,
+    pin: preservedPin,
+    pin_verified: Boolean(oldCreds?.pin_verified && preservedPin === oldCreds?.pin),
   }
 
   // Enregistrer le token dans server_settings
@@ -298,6 +310,7 @@ export async function syncPronoteData() {
   let session = createSessionHandle()
   let effectiveToken = creds.token
   const effectiveDeviceUUID = creds.deviceUUID || randomUUID()
+  let effectiveNavigatorIdentifier: string | undefined = creds.navigatorIdentifier || undefined
 
   const reconnectSession = async () => {
     const newSession = createSessionHandle()
@@ -307,16 +320,23 @@ export async function syncPronoteData() {
       username: creds.username,
       token: effectiveToken,
       deviceUUID: effectiveDeviceUUID,
-      navigatorIdentifier: creds.navigatorIdentifier,
+      navigatorIdentifier: effectiveNavigatorIdentifier,
       pin: creds.pin,
     })
-    if (res?.token && res.token !== effectiveToken) {
-      effectiveToken = res.token
+    const newNavId = res?.navigatorIdentifier || (newSession as any)?.instance?.navigatorIdentifier || effectiveNavigatorIdentifier
+    const tokenChanged = Boolean(res?.token && res.token !== effectiveToken)
+    const navChanged = Boolean(newNavId && newNavId !== effectiveNavigatorIdentifier)
+    if (res?.token) effectiveToken = res.token
+    if (newNavId) effectiveNavigatorIdentifier = newNavId
+
+    if (tokenChanged || navChanged || (newSession as any).doubleAuthResolved) {
       await admin.from('server_settings').update({
         value: {
           ...creds,
           token: effectiveToken,
           deviceUUID: effectiveDeviceUUID,
+          navigatorIdentifier: effectiveNavigatorIdentifier,
+          pin_verified: (newSession as any).doubleAuthResolved ? true : (creds as any).pin_verified,
           last_error: null,
           last_error_at: null,
         },
@@ -445,6 +465,7 @@ export async function syncPronoteData() {
           ...creds,
           token: effectiveToken,
           deviceUUID: effectiveDeviceUUID,
+          navigatorIdentifier: effectiveNavigatorIdentifier,
           last_error: syncErrors[0],
           last_error_at: abortIso,
           last_sync_logs: syncLogs,
@@ -538,7 +559,8 @@ export async function syncPronoteData() {
         (c.pronote_id && courseObj.pronote_id && c.pronote_id === courseObj.pronote_id) ||
         (c.target_class === courseObj.target_class &&
           c.day_of_week === courseObj.day_of_week &&
-          c.start_time === courseObj.start_time)
+          c.start_time === courseObj.start_time &&
+          c.subject === courseObj.subject)
     )
     if (existingIdx >= 0) {
       preparedCourses[existingIdx] = courseObj
@@ -796,8 +818,8 @@ export async function syncPronoteData() {
       }
     }
 
-    // Si la classe 3GA n'a retourné aucun cours sur cette semaine et qu'on a des groupes (-3G), interroger les groupes
-    if (weekCoursesReceived === 0 && pronoteGroupsToFetch.length > 0) {
+    // Interroger également les groupes (-3G) sur la semaine courante/suivante ou si la classe 3GA n'a retourné aucun cours
+    if ((weekCoursesReceived === 0 || weekNum === baseWeek || weekNum === clampWeek(baseWeek + 1)) && pronoteGroupsToFetch.length > 0) {
       for (const pGroup of pronoteGroupsToFetch) {
         const groupResource = { G: pGroup.kind || 2, N: pGroup.id, L: pGroup.pronoteName }
         try {
@@ -1675,6 +1697,8 @@ export async function syncPronoteData() {
         ...creds,
         token: effectiveToken,
         deviceUUID: effectiveDeviceUUID,
+        navigatorIdentifier: effectiveNavigatorIdentifier,
+        pin_verified: (session as any).doubleAuthResolved ? true : (creds as any).pin_verified,
         last_synced_at: nowIso,
         last_error: syncErrors.length > 0 && results.updatedCourses === 0 ? syncErrors[0] : null,
         last_error_at: syncErrors.length > 0 && results.updatedCourses === 0 ? nowIso : null,

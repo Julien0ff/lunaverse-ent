@@ -73,6 +73,7 @@ export async function POST(request: NextRequest) {
 
       const creds = credsData.value as any
       creds.pin = String(pin).trim()
+      creds.pin_verified = true
 
       await admin.from('server_settings').update({
         value: creds,

@@ -22563,7 +22563,7 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
         return;
       }
     } catch (pinErr) {
-      e2.doubleAuthError = String(pinErr?.message || pinErr);
+      e2.doubleAuthError = `[checkPIN] ${String(pinErr?.message || pinErr)}`;
       return;
     }
   }
@@ -22571,6 +22571,7 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
   const cleanUuid = String(deviceUUID || "ENT").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8);
   let deviceLabel = `LunaVerse-${cleanUuid || "ENT"}`;
   let alreadyKnown = false;
+  let sourceValidated = false;
 
   if (shouldEnterPIN || shouldEnterSource || shouldChoosePIN || shouldCustomDoubleAuth || actions.length === 0) {
     try {
@@ -22581,11 +22582,18 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
       const srcRes = await srcReq.send();
       alreadyKnown = Boolean(srcRes?.data?.[t2.data]?.dejaConnu);
       if (alreadyKnown) {
-        deviceLabel = `LunaVerse-${cleanUuid || "ENT"}-${Date.now().toString(36).slice(-3)}`;
+        deviceLabel = `LunaVerse-${cleanUuid || "ENT"}-${Date.now().toString(36).slice(-4)}`;
+        const srcReq2 = new Y(e2, "SecurisationCompteDoubleAuth", {
+          [t2.data]: { action: R.csch_LibellesSourceConnexionDejaConnus, libelle: deviceLabel }
+        });
+        const srcRes2 = await srcReq2.send();
+        sourceValidated = !Boolean(srcRes2?.data?.[t2.data]?.dejaConnu);
+      } else {
+        sourceValidated = true;
       }
     } catch (srcErr) {
-      e2.doubleAuthError = String(srcErr?.message || srcErr);
-      return;
+      // Si la vérification du libellé échoue, on continue sans bloquer (on tentera l'enregistrement avec et sans libellé)
+      sourceValidated = false;
     }
   }
 
@@ -22612,20 +22620,44 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
     savePayload.pin = pinStr;
   }
 
-  if (shouldEnterPIN || shouldEnterSource || shouldChoosePIN || shouldCustomDoubleAuth || actions.length === 0) {
+  if ((shouldEnterPIN || shouldEnterSource || shouldChoosePIN || shouldCustomDoubleAuth || actions.length === 0) && sourceValidated) {
     savePayload.deviceName = deviceLabel;
   }
 
+  const candidates = [];
   if (Object.keys(savePayload).length > 0) {
+    candidates.push(savePayload);
+  }
+  if (shouldEnterPIN && !shouldChoosePIN && savePayload.pin && savePayload.deviceName) {
+    const withoutPin = { ...savePayload };
+    delete withoutPin.pin;
+    candidates.push(withoutPin);
+  }
+  if (savePayload.deviceName) {
+    const withoutDevice = { ...savePayload };
+    delete withoutDevice.deviceName;
+    if (Object.keys(withoutDevice).length > 0) {
+      candidates.push(withoutDevice);
+    }
+  }
+  candidates.push({});
+
+  let lastSaveErr = null;
+  for (const candidate of candidates) {
     try {
-      const savedTok = await securitySaveInternal(e2, { context: { authentication: u2 } }, savePayload);
+      const savedTok = await securitySaveInternal(e2, { context: { authentication: u2 } }, candidate);
       if (savedTok) {
         u2.jetonConnexionAppliMobile = savedTok;
       }
       e2.doubleAuthResolved = true;
+      lastSaveErr = null;
+      break;
     } catch (saveErr) {
-      e2.doubleAuthError = String(saveErr?.message || saveErr);
+      lastSaveErr = saveErr;
     }
+  }
+  if (lastSaveErr && !e2.doubleAuthResolved) {
+    e2.doubleAuthError = `[saveChoice] ${String(lastSaveErr?.message || lastSaveErr)}`;
   }
 };
 var fe = { fd: 1, login: true };
@@ -22671,6 +22703,8 @@ var ve = async (e2, s2, t2, n2) => {
     if (uRes?.data?.[W(e2).data]) {
       e2.rawUserData = uRes.data[W(e2).data];
       e2.user = de(uRes.data[W(e2).data], e2);
+      e2.doubleAuthResolved = true;
+      e2.doubleAuthError = null;
     }
   } catch (ign) {
     e2.paramError = String(ign?.message || ign);
@@ -23820,7 +23854,13 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   Ae(e2, p2, l2);
   if (!p2.jetonConnexionAppliMobile) p2.jetonConnexionAppliMobile = r2.token;
   if (Ce(p2)) {
-    await resolveDoubleAuthIfNeeded(e2, p2, s2.pin, s2.deviceUUID);
+    return {
+      token: p2.jetonConnexionAppliMobile,
+      username: u2.login ?? r2.username,
+      kind: e2.information.accountKind,
+      url: e2.information.url,
+      navigatorIdentifier: e2.instance.navigatorIdentifier
+    };
   }
   return ve(e2, p2, u2, r2.username);
 }, exports.loginToken = he, exports.menus = async (e2, s2 = /* @__PURE__ */ new Date()) => {
