@@ -22523,6 +22523,20 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
     }
   } catch (ign) {}
 
+  let modes = [];
+  try {
+    if (typeof u2.modesPossibles?.V === "string") {
+      modes = m(u2.modesPossibles.V);
+    } else if (Array.isArray(u2.modesPossibles?.V)) {
+      modes = u2.modesPossibles.V;
+    } else if (Array.isArray(u2.modesPossibles)) {
+      modes = u2.modesPossibles;
+    }
+  } catch (ign) {}
+
+  e2.doubleAuthActions = actions;
+  e2.doubleAuthModes = modes;
+
   // L = {
   //   AIHMSC_PersonnalisationMotDePasse: 0,
   //   AIHMSC_ChoixStrategie: 1,
@@ -22536,14 +22550,26 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
   const shouldEnterPIN = actions.includes(3);
   const shouldEnterSource = actions.includes(5);
 
-  if (pinStr && (shouldEnterPIN || actions.length === 0)) {
+  if (shouldEnterPIN) {
+    if (!pinStr) {
+      e2.doubleAuthError = "Ce compte Pronote exige un code PIN de sécurité (double authentification ANSSI). Veuillez saisir votre code PIN à 4 chiffres dans Administration > Pronote.";
+      return;
+    }
     try {
-      await securityCheckPINInternal(e2, pinStr);
-    } catch (pinErr) {}
+      const pinOk = await securityCheckPINInternal(e2, pinStr);
+      if (!pinOk) {
+        e2.pinInvalid = true;
+        e2.doubleAuthError = "Code PIN de sécurité Pronote refusé (incorrect). Attention : le code PIN de sécurité ANSSI du compte peut être différent du code à 4 chiffres temporaire du QR Code. Saisissez votre code PIN de sécurité permanent dans Administration > Pronote.";
+        return;
+      }
+    } catch (pinErr) {
+      e2.doubleAuthError = String(pinErr?.message || pinErr);
+      return;
+    }
   }
 
   const cleanUuid = String(deviceUUID || "ENT").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8);
-  const deviceLabel = `LunaVerse-${cleanUuid || "ENT"}`;
+  let deviceLabel = `LunaVerse-${cleanUuid || "ENT"}`;
   let alreadyKnown = false;
 
   if (shouldEnterPIN || shouldEnterSource || shouldChoosePIN || shouldCustomDoubleAuth || actions.length === 0) {
@@ -22554,16 +22580,22 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
       });
       const srcRes = await srcReq.send();
       alreadyKnown = Boolean(srcRes?.data?.[t2.data]?.dejaConnu);
-    } catch (srcErr) {}
+      if (alreadyKnown) {
+        deviceLabel = `LunaVerse-${cleanUuid || "ENT"}-${Date.now().toString(36).slice(-3)}`;
+      }
+    } catch (srcErr) {
+      e2.doubleAuthError = String(srcErr?.message || srcErr);
+      return;
+    }
   }
 
   const savePayload = {};
   if (shouldCustomDoubleAuth) {
-    let modes = [];
-    try {
-      if (typeof u2.modesPossibles?.V === "string") modes = m(u2.modesPossibles.V);
-    } catch (ign) {}
-    if (pinStr && (modes.length === 0 || modes.includes(3))) {
+    if (!shouldChoosePIN && !shouldEnterPIN && modes.includes(2)) {
+      savePayload.mode = 2;
+    } else if (!shouldChoosePIN && !shouldEnterPIN && modes.includes(1)) {
+      savePayload.mode = 1;
+    } else if (pinStr && (modes.length === 0 || modes.includes(3))) {
       savePayload.mode = 3;
       savePayload.pin = pinStr;
     } else if (modes.includes(2)) {
@@ -22580,7 +22612,7 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
     savePayload.pin = pinStr;
   }
 
-  if (!alreadyKnown && (shouldEnterPIN || shouldEnterSource || shouldChoosePIN || shouldCustomDoubleAuth || actions.length === 0)) {
+  if (shouldEnterPIN || shouldEnterSource || shouldChoosePIN || shouldCustomDoubleAuth || actions.length === 0) {
     savePayload.deviceName = deviceLabel;
   }
 
@@ -22590,6 +22622,7 @@ var resolveDoubleAuthIfNeeded = async (e2, u2, pin, deviceUUID) => {
       if (savedTok) {
         u2.jetonConnexionAppliMobile = savedTok;
       }
+      e2.doubleAuthResolved = true;
     } catch (saveErr) {
       e2.doubleAuthError = String(saveErr?.message || saveErr);
     }
@@ -22675,6 +22708,31 @@ var ve = async (e2, s2, t2, n2) => {
     return [];
   };
 
+  const isValidClassCandidate = (name, id) => {
+    const sName = String(name || "").trim();
+    const sId = String(id ?? "").trim();
+    if (!sName || !sId || sId === "0" || sName === "photo.jpg") return false;
+    // Reject Pronote non-class entity prefixes (#93# = NiveauxDAcquisitions, #105# = Periodes)
+    if (sId.startsWith("#93#") || sId.startsWith("#105#")) return false;
+    const low = sName.toLowerCase();
+    if (
+      low.startsWith("trimestre") ||
+      low.startsWith("semestre") ||
+      low.startsWith("période") ||
+      low.startsWith("periode") ||
+      low.includes("maîtrise") ||
+      low.includes("maitrise") ||
+      low.includes("insuffisant") ||
+      low.includes("fragile") ||
+      low.includes("satisfaisant") ||
+      low === "année" ||
+      low === "annee"
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   const collectedClasses = [];
   const addClassCandidate = (c) => {
     if (!c || typeof c !== "object") return;
@@ -22691,7 +22749,7 @@ var ve = async (e2, s2, t2, n2) => {
     const name = c.L || c.name;
     const id = c.N ?? c.id;
     const kind = c.G ?? c.kind ?? 1;
-    if (name && id !== undefined && id !== 0 && id !== "0") {
+    if (isValidClassCandidate(name, id)) {
       if (!collectedClasses.some((x) => String(x.id) === String(id) || x.name === name)) {
         collectedClasses.push({ id, name, kind });
       }
@@ -22782,13 +22840,13 @@ var ve = async (e2, s2, t2, n2) => {
         }
       }
       for (const [k, v] of Object.entries(obj)) {
-        if (k === "listePeriodes" || k === "listeJoursFeries" || k === "listeOnglets") continue;
+        const lk = k.toLowerCase();
+        if (lk.includes("periode") || lk.includes("ferie") || lk.includes("onglet") || lk.includes("acquisition") || lk.includes("mention") || lk.includes("motif") || lk.includes("sanction")) continue;
         deepScanClasses(v, depth + 1, k);
       }
     };
     deepScanClasses(e2.rawUserData, 0, "rawUserData");
     deepScanClasses(s2, 0, "authData");
-    deepScanClasses(e2.rawInstanceData, 0, "rawInstanceData");
   }
 
   e2.classes = collectedClasses;
@@ -23628,8 +23686,9 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   be(r2, "token", u2);
   const l2 = De(u2, r2.username, r2.token), d2 = we(e2, u2, l2), p2 = await oe(e2, d2);
   Ae(e2, p2, l2);
+  if (!p2.jetonConnexionAppliMobile) p2.jetonConnexionAppliMobile = r2.token;
   if (Ce(p2)) {
-    return ge(e2, { token: p2.jetonConnexionAppliMobile ?? r2.token, username: u2.login ?? r2.username, deviceUUID: s2.deviceUUID, pin: s2.pin });
+    await resolveDoubleAuthIfNeeded(e2, p2, s2.pin, s2.deviceUUID);
   }
   return ve(e2, p2, u2, r2.username);
 }, exports.loginToken = he, exports.menus = async (e2, s2 = /* @__PURE__ */ new Date()) => {

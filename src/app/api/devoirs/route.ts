@@ -81,8 +81,16 @@ export async function GET(request: NextRequest) {
         const credsVal = credsRow?.value as any
         if (credsVal?.token && !credsVal?.token_expired) {
           const lastSyncMs = credsVal.last_synced_at ? new Date(credsVal.last_synced_at).getTime() : 0
-          const isStale = !lastSyncMs || nowMs - lastSyncMs > 10 * 60 * 1000
-          if (forceSync || !homeworks || homeworks.length === 0 || isStale) {
+          const lastErrorMs = credsVal.last_error_at ? new Date(credsVal.last_error_at).getTime() : 0
+          const lastAttemptMs = Math.max(lastSyncMs, lastErrorMs)
+          const errLower = String(credsVal.last_error || '').toLowerCase()
+          const isBlockedOrPinError =
+            errLower.includes('suspendue') ||
+            errLower.includes('pin') ||
+            errLower.includes('expiré') ||
+            errLower.includes('verrouillée')
+          const cooldownElapsed = !lastAttemptMs || nowMs - lastAttemptMs > 10 * 60 * 1000
+          if (forceSync || (!isBlockedOrPinError && cooldownElapsed)) {
             lastAutoSyncHomeworkAt = nowMs
             syncTriggered = true
             await syncPronoteData()

@@ -79,10 +79,13 @@ export async function POST(request: NextRequest) {
         updated_at: new Date().toISOString(),
       }).eq('key', 'pronote_credentials')
 
-      let syncResult = null
+      let syncResult: any = null
       let syncWarning: string | null = null
       try {
         syncResult = await syncPronoteData()
+        if (syncResult && Array.isArray(syncResult.syncErrors) && syncResult.syncErrors.length > 0 && syncResult.coursesCount === 0) {
+          syncWarning = syncResult.syncErrors[0]
+        }
       } catch (syncErr: any) {
         console.warn('[PronoteConnect] Sync error after PIN save:', syncErr?.message || syncErr)
         if (
@@ -97,8 +100,8 @@ export async function POST(request: NextRequest) {
       }
 
       return NextResponse.json({
-        success: true,
-        message: syncWarning || 'Code PIN enregistré et synchronisation exécutée avec succès.',
+        success: !syncWarning,
+        message: syncWarning || `Code PIN validé et synchronisation terminée (${syncResult?.coursesCount ?? 0} cours, ${syncResult?.homeworksCount ?? 0} devoirs).`,
         warning: syncWarning || undefined,
         sync: syncResult,
       })

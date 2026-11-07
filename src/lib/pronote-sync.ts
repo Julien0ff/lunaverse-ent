@@ -403,14 +403,57 @@ export async function syncPronoteData() {
 
   const authTabs = session.user?.authorizations?.tabs || []
   const hasDoubleAuth = Boolean((session as any).authData?.actionsDoubleAuth)
+  const daActions = Array.isArray((session as any).doubleAuthActions) ? (session as any).doubleAuthActions : []
+  const daModes = Array.isArray((session as any).doubleAuthModes) ? (session as any).doubleAuthModes : []
   syncLogs.push(
-    `Session: user=${session.user?.name || creds.username} (kind=${creds.kind}), sem=${baseWeek}, onglets=[${authTabs.join(',')}], 2FA=${hasDoubleAuth ? 'oui' : 'non'}${creds.pin ? ' (PIN configuré)' : ' (SANS PIN)'}`
+    `Session: user=${session.user?.name || creds.username} (kind=${creds.kind}), sem=${baseWeek}, onglets=[${authTabs.join(',')}], 2FA=${hasDoubleAuth ? `oui (actions=[${daActions.join(',')}], modes=[${daModes.join(',')}])` : 'non'}${creds.pin ? ' (PIN configuré)' : ' (SANS PIN)'}`
   )
   if ((session as any).doubleAuthError) {
     syncErrors.push(`Erreur 2FA PIN: ${(session as any).doubleAuthError}`)
   }
   if ((session as any).paramError) {
     syncLogs.push(`Note ParametresUtilisateur: ${(session as any).paramError}`)
+  }
+
+  // Si la double authentification (SecurisationCompteDoubleAuth) a échoué (ex: IP provisoirement suspendue ou code PIN ANSSI différent du code QR),
+  // la session Pronote n'est pas encore déverrouillée : on s'arrête immédiatement pour ne pas envoyer 30+ requêtes en échec ni prolonger le blocage IP.
+  if (
+    (session as any).doubleAuthError ||
+    (hasDoubleAuth && !(session as any).doubleAuthResolved && String((session as any).paramError || '').includes('droits sont insuffisants'))
+  ) {
+    const abortErr =
+      (session as any).doubleAuthError ||
+      'Session verrouillée par la double authentification Pronote (code PIN de sécurité requis ou incorrect).'
+    if (syncErrors.length === 0) {
+      syncErrors.push(`Erreur 2FA PIN: ${abortErr}`)
+    }
+    const abortIso = new Date().toISOString()
+    await admin
+      .from('server_settings')
+      .update({
+        value: {
+          ...creds,
+          token: effectiveToken,
+          deviceUUID: effectiveDeviceUUID,
+          last_error: syncErrors[0],
+          last_error_at: abortIso,
+          last_sync_logs: syncLogs,
+          last_sync_errors: syncErrors,
+        },
+        updated_at: abortIso,
+      })
+      .eq('key', 'pronote_credentials')
+
+    return {
+      success: false,
+      coursesCount: 0,
+      homeworksCount: 0,
+      alertsSent: 0,
+      newsSent: 0,
+      syncedAt: abortIso,
+      syncLogs,
+      syncErrors,
+    }
   }
 
   const isSessionDeadError = (err: any) => {
@@ -547,12 +590,36 @@ export async function syncPronoteData() {
   let pronoteClassesToFetch: Array<{ id: string | number; name: string; kind: number }> = []
   const availablePronoteClasses: Array<{ id: string | number; name: string; kind: number }> = []
 
+  const isValidPronoteClass = (name: any, id: any) => {
+    const sName = String(name || '').trim()
+    const sId = String(id ?? '').trim()
+    if (!sName || !sId || sId === '0' || sName === 'photo.jpg') return false
+    if (sId.startsWith('#93#') || sId.startsWith('#105#')) return false
+    const low = sName.toLowerCase()
+    if (
+      low.startsWith('trimestre') ||
+      low.startsWith('semestre') ||
+      low.startsWith('période') ||
+      low.startsWith('periode') ||
+      low.includes('maîtrise') ||
+      low.includes('maitrise') ||
+      low.includes('insuffisant') ||
+      low.includes('fragile') ||
+      low.includes('satisfaisant') ||
+      low === 'année' ||
+      low === 'annee'
+    ) {
+      return false
+    }
+    return true
+  }
+
   const addAvailableClass = (item: any) => {
     if (!item) return
     const id = item.id ?? item.N
     const name = item.name ?? item.L
     const kind = item.kind ?? item.G ?? 1
-    if (id !== undefined && id !== null && id !== 0 && id !== '0' && id !== '' && name) {
+    if (isValidPronoteClass(name, id)) {
       if (!availablePronoteClasses.some(c => String(c.id) === String(id) || c.name === name)) {
         availablePronoteClasses.push({ id, name, kind })
       }
@@ -563,7 +630,13 @@ export async function syncPronoteData() {
     addAvailableClass(item)
   }
 
-  if (isStaff && availablePronoteClasses.length === 0) {
+  const hasMatchingRpClass = () =>
+    availablePronoteClasses.some(pc =>
+      registeredClasses.some(rc => matchPronoteToEntClass(pc.name, [rc]) === rc.name && matchPronoteToEntClass(pc.name, [rc]) !== pc.name) ||
+      ['3ea', '3ga', '3a', '3emea'].includes(String(pc.name || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+    )
+
+  if (isStaff && (availablePronoteClasses.length === 0 || !hasMatchingRpClass())) {
     try {
       const resEDT = await timetableResources(session)
       const resList = Array.isArray(resEDT?.listeRessources)
@@ -578,9 +651,13 @@ export async function syncPronoteData() {
         }
       }
     } catch (resErr: any) {
+      syncLogs.push(`Note ListeRessources EmploiDuTemps: ${resErr?.message || resErr}`)
       if (isSessionDeadError(resErr)) {
         try { await reconnectSession() } catch { }
       }
+    }
+
+    if (availablePronoteClasses.length === 0 || !hasMatchingRpClass()) {
       try {
         const cAndG = await classesAndGroups(session)
         const cList = Array.isArray(cAndG?.listeClasses) ? cAndG.listeClasses : (cAndG?.listeClasses?.V || [])
@@ -588,6 +665,7 @@ export async function syncPronoteData() {
           addAvailableClass(item)
         }
       } catch (cgErr: any) {
+        syncLogs.push(`Note ListeClassesEtGroupes: ${cgErr?.message || cgErr}`)
         if (isSessionDeadError(cgErr)) {
           try { await reconnectSession() } catch { }
         }
