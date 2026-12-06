@@ -53,3 +53,26 @@ export async function syncRolesFromDiscord(
     return []
   }
 }
+
+/**
+ * What to change in user_roles so the ENT matches the member's Discord roles.
+ * Only roles linked to a Discord role are managed; ENT-only roles are left alone,
+ * and `keepAdmin` protects the admin role of an ADMIN_DISCORD_IDS super-admin.
+ */
+export function reconcileRoles(
+  dbRoles: Pick<DbRole, 'id' | 'name' | 'discord_role_id'>[],
+  memberDiscordRoleIds: string[],
+  currentRoleIds: string[],
+  opts: { keepAdmin: boolean },
+): { add: string[]; remove: string[] } {
+  const add: string[] = []
+  const remove: string[] = []
+  for (const role of dbRoles) {
+    if (!role.discord_role_id) continue
+    const onDiscord = memberDiscordRoleIds.includes(role.discord_role_id)
+    const inEnt = currentRoleIds.includes(role.id)
+    if (onDiscord && !inEnt) add.push(role.id)
+    if (!onDiscord && inEnt && !(opts.keepAdmin && role.name === 'admin')) remove.push(role.id)
+  }
+  return { add, remove }
+}

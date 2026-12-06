@@ -1,5 +1,5 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, revokeDiscordRoles, sendDM, updateCanteenMenuMessage } from '../context'
 
 // ── Welcome DM on new member join ─────────────────────────────────
 client.on('guildMemberAdd', async (member) => {
@@ -36,51 +36,26 @@ client.on('guildMemberAdd', async (member) => {
 })
 
 // ── Role update sync ─────────────────────────────────────────────
+// Role change on Discord → full role sync (adds and removals). When the old
+// member was not cached (partial), we cannot compare, so we always sync.
 client.on('guildMemberUpdate', async (oldMember, newMember) => {
   if (newMember.user.bot) return
-  // If roles changed, sync member
-  if (oldMember.roles.cache.size !== newMember.roles.cache.size || !oldMember.roles.cache.equals(newMember.roles.cache)) {
+  const changed = oldMember.partial || !oldMember.roles.cache.equals(newMember.roles.cache)
+  if (!changed) return
+  try {
     console.log(`🔄 Role change detected for ${newMember.user.username}, syncing...`)
     await syncMember(newMember)
+  } catch (err) {
+    console.error('guildMemberUpdate sync error:', err)
   }
 })
 
-// Event handlers
-// ── Auto role sync on Discord role change ──────────────────────────────────────
-client.on('guildMemberUpdate', async (oldMember, newMember) => {
-  const discordId = newMember.id
-  if (newMember.user.bot) return
-
-  // Only process if roles actually changed
-  const oldRoleIds = new Set(oldMember.roles.cache.keys())
-  const newRoleIds = new Set(newMember.roles.cache.keys())
-  const changed = Array.from(newRoleIds).some(id => !oldRoleIds.has(id)) || Array.from(oldRoleIds).some(id => !newRoleIds.has(id))
-  if (!changed) return
-
+// Member left the Discord server → no more ENT access through Discord roles.
+client.on('guildMemberRemove', async (member) => {
+  if (member.user?.bot) return
   try {
-    const { data: profile } = await supabase.from('profiles').select('id').eq('discord_id', discordId).maybeSingle()
-    if (!profile) return
-
-    const { data: allRoles } = await supabase.from('roles').select('id, name, discord_role_id')
-    const dbRoles: { id: string; name: string; discord_role_id: string }[] = allRoles || []
-    const roleByDiscordId = Object.fromEntries(dbRoles.filter(r => r.discord_role_id).map(r => [r.discord_role_id, r]))
-
-    for (const [discordRoleId, dbRole] of Object.entries(roleByDiscordId)) {
-      if (newMember.roles.cache.has(discordRoleId)) {
-        await supabase.from('user_roles').upsert(
-          { user_id: profile.id, role_id: dbRole.id },
-          { onConflict: 'user_id,role_id' }
-        )
-      } else if (oldMember.roles.cache.has(discordRoleId)) {
-        // Role was removed
-        await supabase.from('user_roles')
-          .delete()
-          .eq('user_id', profile.id)
-          .eq('role_id', dbRole.id)
-      }
-    }
-    console.log(`🔄 Auto-synced roles for ${newMember.user.username}`)
+    await revokeDiscordRoles(member.id)
   } catch (err) {
-    console.error('guildMemberUpdate sync error:', err)
+    console.error('guildMemberRemove sync error:', err)
   }
 })

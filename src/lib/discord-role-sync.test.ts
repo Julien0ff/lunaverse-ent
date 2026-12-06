@@ -36,3 +36,29 @@ describe('syncRolesFromDiscord', () => {
     expect(upserts).toEqual([])
   })
 })
+
+import { reconcileRoles } from './discord-role-sync'
+
+describe('reconcileRoles', () => {
+  const roles = [
+    { id: 'r-eleve', name: 'eleve', discord_role_id: 'd-eleve' },
+    { id: 'r-prof', name: 'prof', discord_role_id: 'd-prof' },
+    { id: 'r-admin', name: 'admin', discord_role_id: 'd-admin' },
+    { id: 'r-ent', name: 'ent-only', discord_role_id: null },
+  ]
+
+  it('removes an ENT role whose Discord role was taken away', () => {
+    expect(reconcileRoles(roles, ['d-prof'], ['r-eleve', 'r-prof'], { keepAdmin: false }))
+      .toEqual({ add: [], remove: ['r-eleve'] })
+  })
+
+  it('adds missing roles and never touches roles that have no Discord role', () => {
+    expect(reconcileRoles(roles, ['d-eleve'], ['r-ent'], { keepAdmin: false }))
+      .toEqual({ add: ['r-eleve'], remove: [] })
+  })
+
+  it('keeps admin for an ADMIN_DISCORD_IDS super-admin even without the Discord role', () => {
+    expect(reconcileRoles(roles, [], ['r-admin'], { keepAdmin: true }))
+      .toEqual({ add: [], remove: [] })
+  })
+})

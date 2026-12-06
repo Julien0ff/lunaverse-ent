@@ -1,5 +1,6 @@
 // Shared bot state and helpers (moved verbatim from src/lib/discord-bot.ts).
 import { config } from 'dotenv'
+import { reconcileRoles } from '@/lib/discord-role-sync'
 config({ path: '.env.local' })
 
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
@@ -120,19 +121,10 @@ export async function isAdmin(discordId: string, interaction?: any): Promise<boo
 export async function syncDiscordData() {
   console.log('🔄 Starting Discord-to-Supabase synchronization...')
 
-  const envAdmins = (process.env.ADMIN_DISCORD_IDS || '').split(',').map(s => s.trim()).filter(Boolean)
-
   // Fetch ALL roles from Supabase (uses discord_role_id for matching)
   const { data: allRoles } = await supabase.from('roles').select('id, name, discord_role_id')
   const dbRoles: { id: string; name: string; discord_role_id: string }[] = allRoles || []
   console.log(`📋 Roles in DB: ${dbRoles.map(r => `${r.name} (${r.discord_role_id})`).join(', ') || 'none'}`)
-
-  // Build a quick lookup: discord_role_id → { id, name }
-  const roleByDiscordId = Object.fromEntries(
-    dbRoles.filter(r => r.discord_role_id).map(r => [r.discord_role_id, r])
-  )
-  // Also by name for admin injection
-  const roleByName = Object.fromEntries(dbRoles.map(r => [r.name, r.id]))
 
   for (const guild of Array.from(client.guilds.cache.values())) {
     try {
@@ -142,47 +134,8 @@ export async function syncDiscordData() {
       for (const member of Array.from(members.values())) {
         if (member.user.bot) continue
 
-        const status = member.presence?.status || 'offline'
-
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('discord_id', member.id)
-          .maybeSingle()
-
-        if (!profile) continue
-
-        // 1. Update profile status
-        await supabase
-          .from('profiles')
-          .update({
-            discord_status: status,
-            status_updated_at: new Date().toISOString(),
-            username: member.user.username,
-            avatar_url: member.user.displayAvatarURL(),
-            nickname_rp: member.nickname || member.user.username
-          })
-          .eq('id', profile.id)
-
-        // 2. Sync Admin role (ENV super-admins)
-        if (envAdmins.includes(member.id) && roleByName['admin']) {
-          await supabase.from('user_roles').upsert(
-            { user_id: profile.id, role_id: roleByName['admin'] },
-            { onConflict: 'user_id,role_id' }
-          )
-        }
-
-        // 3. Dynamically sync ALL roles from Supabase that have a discord_role_id
-        //    → checks if member has that Discord role → upserts into user_roles
-        for (const [discordRoleId, dbRole] of Object.entries(roleByDiscordId)) {
-          if (member.roles.cache.has(discordRoleId)) {
-            await supabase.from('user_roles').upsert(
-              { user_id: profile.id, role_id: dbRole.id },
-              { onConflict: 'user_id,role_id' }
-            )
-            console.log(`  ✅ ${member.user.username} → '${dbRole.name}' synced (discord role ${discordRoleId})`)
-          }
-        }
+        // Same full sync as a live role change: adds and removals.
+        await syncMember(member)
       }
     } catch (err) {
       console.error(`❌ Error syncing guild ${guild.name}:`, err)
@@ -200,9 +153,6 @@ export async function syncMember(member: any) {
 
   const { data: allRoles } = await supabase.from('roles').select('id, name, discord_role_id')
   const dbRoles = allRoles || []
-  const roleByDiscordId = Object.fromEntries(
-    dbRoles.filter((r: any) => r.discord_role_id).map((r: any) => [r.discord_role_id, r])
-  )
   const roleByName = Object.fromEntries(dbRoles.map((r: any) => [r.name, r.id]))
 
   const { data: profile } = await supabase
@@ -234,20 +184,44 @@ export async function syncMember(member: any) {
     )
   }
 
-  // Role sync
-  for (const [discordRoleId, dbRole] of Object.entries(roleByDiscordId)) {
-    if (member.roles?.cache?.has(discordRoleId)) {
-      await supabase.from('user_roles').upsert(
-        { user_id: profile.id, role_id: (dbRole as any).id },
-        { onConflict: 'user_id,role_id' }
-      )
-      console.log(`  ✅ ${member.user?.username || member.id} → '${(dbRole as any).name}' synced`)
-    }
+  // Role sync: add what the member has on Discord, remove what they lost
+  // (also catches removals made while the bot was offline).
+  const { data: currentRows } = await supabase.from('user_roles').select('role_id').eq('user_id', profile.id)
+  const memberRoleIds: string[] = Array.from(member.roles?.cache?.keys?.() ?? [])
+  const { add, remove } = reconcileRoles(
+    dbRoles,
+    memberRoleIds,
+    (currentRows || []).map((r: any) => r.role_id),
+    { keepAdmin: envAdmins.includes(member.id) },
+  )
+  for (const roleId of add) {
+    await supabase.from('user_roles').upsert({ user_id: profile.id, role_id: roleId }, { onConflict: 'user_id,role_id' })
+  }
+  if (remove.length > 0) {
+    await supabase.from('user_roles').delete().eq('user_id', profile.id).in('role_id', remove)
+  }
+  if (add.length || remove.length) {
+    const nameOf = (id: string) => dbRoles.find((r: any) => r.id === id)?.name ?? id
+    console.log(`  🔄 ${member.user?.username || member.id}: +[${add.map(nameOf).join(', ')}] -[${remove.map(nameOf).join(', ')}]`)
   }
 
   console.log(`  ✅ Member synced: ${member.user?.username || member.id}`)
 }
 
+
+// Member left the Discord server: they lose every ENT role linked to a Discord role.
+export async function revokeDiscordRoles(discordId: string) {
+  const { data: profile } = await supabase.from('profiles').select('id').eq('discord_id', discordId).maybeSingle()
+  if (!profile) return
+  const envAdmins = (process.env.ADMIN_DISCORD_IDS || '').split(',').map((s: string) => s.trim()).filter(Boolean)
+  const { data: dbRoles } = await supabase.from('roles').select('id, name, discord_role_id')
+  const { data: currentRows } = await supabase.from('user_roles').select('role_id').eq('user_id', profile.id)
+  const { remove } = reconcileRoles(dbRoles || [], [], (currentRows || []).map((r: any) => r.role_id), { keepAdmin: envAdmins.includes(discordId) })
+  if (remove.length > 0) {
+    await supabase.from('user_roles').delete().eq('user_id', profile.id).in('role_id', remove)
+    console.log(`👋 ${discordId} left the server: ${remove.length} role(s) removed`)
+  }
+}
 
 // Helper for DM notification
 export async function sendDM(profileId: string, embed: EmbedBuilder, components: any[] = []) {
