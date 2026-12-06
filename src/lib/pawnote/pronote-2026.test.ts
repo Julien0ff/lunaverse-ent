@@ -31,3 +31,25 @@ describe('Pronote 2026 login (Pawnote-LTS fixes)', () => {
     expect(sent.data.loginTokenSAV).toBe('TOKEN')
   })
 })
+
+describe('QR login session cookie (Pronote 2026.2 validation mode)', () => {
+  async function firstPageCookie(opts: Record<string, unknown>) {
+    let cookie: string | undefined
+    const fetcher = async (req: any) => {
+      cookie = req.headers?.Cookie ?? req.headers?.cookie
+      throw new Error('stop after first request')
+    }
+    const session = pawnote.createSessionHandle(fetcher)
+    const qr = { login: '00', jeton: '00', url: 'https://pronote.example/mobile.direction.html' }
+    await expect(pawnote.loginQrCode(session, { deviceUUID: 'd', pin: '1111', qr, ...opts })).rejects.toThrow('stop')
+    return cookie
+  }
+
+  it('opens the session with the appliMobile cookie by default', async () => {
+    expect(await firstPageCookie({})).toBe('appliMobile=1')
+  })
+
+  it('can open the session in validation mode, like the official app scanning a QR code', async () => {
+    expect(await firstPageCookie({ cookies: ['validationAppliMobile=1'] })).toBe('validationAppliMobile=1')
+  })
+})

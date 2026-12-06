@@ -169,17 +169,33 @@ export async function pairPronoteWithQr({ qr, pin }: { qr: string | any; pin: st
   const effectivePin = pinResolved ? pinResolved.pin : pin.trim()
   const effectiveUsername = pinResolved ? pinResolved.username : 'utilisateur'
 
-  const session = createSessionHandle()
+  let session = createSessionHandle()
   const deviceUUID = randomUUID()
 
-  // Authentification et handshake QR Code avec pawnote
+  // Authentification et handshake QR Code avec pawnote.
+  // Pronote 2026.2 : l'appli officielle ouvre la session en « mode validation »
+  // (cookie validationAppliMobile) quand elle scanne un QR code ; on essaie ce
+  // mode d'abord, puis l'ancien (appliMobile=1) si Pronote refuse le challenge.
+  const SESSION_MODES = [['validationAppliMobile=1'], ['appliMobile=1']]
   let refreshInfo: any
   try {
-    refreshInfo = await loginQrCode(session, {
-      deviceUUID,
-      pin: effectivePin,
-      qr: qrObj,
-    })
+    for (let i = 0; ; i++) {
+      session = createSessionHandle()
+      try {
+        refreshInfo = await loginQrCode(session, {
+          deviceUUID,
+          pin: effectivePin,
+          qr: qrObj,
+          cookies: SESSION_MODES[i],
+        } as any)
+        console.log('[Pronote] QR pairing accepted with session mode', SESSION_MODES[i][0])
+        break
+      } catch (err: any) {
+        const last = i === SESSION_MODES.length - 1
+        if (err?.name !== 'BadCredentialsError' || last) throw err
+        console.error('[Pronote] QR pairing refused with session mode', SESSION_MODES[i][0], '- trying the next one')
+      }
+    }
   } catch (err: any) {
     console.error('[Pronote] pairPronoteWithQr error details:', err)
     // Diagnostic without secrets (no token, no PIN): what Pronote answered.

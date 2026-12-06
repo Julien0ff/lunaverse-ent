@@ -23846,7 +23846,7 @@ exports.AccessDeniedError = u, exports.AccountDisabledError = l, exports.Account
   const t2 = ((e3) => {
     const s3 = e3.url, t3 = s3.lastIndexOf("/") + 1, n3 = s3.substring(0, t3 - 1), i2 = s3.substring(t3);
     return { kind: pe(i2), url: n3, token: e3.jeton, username: e3.login };
-  })(s2.qr), n2 = i.default.util.createBuffer(s2.pin), a2 = (e3) => J.decrypt(i.default.util.encodeUtf8(t2[e3]), n2, i.default.util.createBuffer()), r2 = { username: a2("username"), token: a2("token") }, { information: o2, version: c2 } = await K({ base: t2.url, kind: t2.kind, cookies: ["appliMobile=1"], params: fe }, e2.fetcher);
+  })(s2.qr), n2 = i.default.util.createBuffer(s2.pin), a2 = (e3) => J.decrypt(i.default.util.encodeUtf8(t2[e3]), n2, i.default.util.createBuffer()), r2 = { username: a2("username"), token: a2("token") }, { information: o2, version: c2 } = await K({ base: t2.url, kind: t2.kind, cookies: s2.cookies ?? ["appliMobile=1"], params: fe }, e2.fetcher);
   e2.information = o2, e2.instance = { version: c2 }, e2.instance = await ae(e2, s2.navigatorIdentifier);
   const u2 = await re(e2, { username: r2.username, deviceUUID: s2.deviceUUID, requestFirstMobileAuthentication: true, reuseMobileAuthentication: false, requestFromQRCode: true, useCAS: false });
   be(r2, "token", u2);
@@ -24060,4 +24060,4 @@ exports.sessionClasses = (session) => session.classes || [];
 
 
 // Test hooks (internal helpers, not part of the public API).
-exports.__test = { transformCredentials: be, identify: re, Request: Y, loginToken: he };
+exports.__test = { transformCredentials: be, identify: re, Request: Y, loginToken: he, createMiddlewareKey: De, solveChallenge: we };
