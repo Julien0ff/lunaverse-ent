@@ -1,26 +1,32 @@
-import { createSupabaseServer } from '@/lib/supabase-server'
+import { createSupabaseAdmin } from '@/lib/supabase-admin'
+import { adminGuard } from '@/lib/auth-server'
 import { MoneyError, debit } from '@/lib/money'
 import { NextRequest, NextResponse } from 'next/server'
 
 // CRON API to deduct taxes and bills
 export async function GET(request: NextRequest) {
   try {
-    // Only allow via cron or admin (for manual trigger)
+    // Only the scheduler (with a real CRON_SECRET) or an admin may run this:
+    // it debits every citizen with the service role.
+    const secret = process.env.CRON_SECRET
     const authHeader = request.headers.get('authorization')
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      const supabase = createSupabaseServer()
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-      
-      const { data: adminCheck } = await supabase.from('user_roles').select('role:roles(name)').eq('user_id', user.id)
-      const hasAdminRole = adminCheck?.some((r: any) => r.role?.name?.toLowerCase().includes('admin'))
-      if (!hasAdminRole && !adminCheck?.some((r: any) => r.role?.name?.toLowerCase().includes('fondateur'))) {
-         // Proceed if no admin role found but maybe it's fine for testing, but let's strictly reject
-         // return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-      }
+    if (!secret || authHeader !== `Bearer ${secret}`) {
+      const denied = await adminGuard()
+      if (denied) return denied
     }
 
-    const supabase = createSupabaseServer()
+    const supabase = createSupabaseAdmin()
+    const DESCRIPTION = 'Prélèvement Hebdomadaire (Loyer, Factures, Impôts)'
+    const sixDaysAgo = new Date(Date.now() - 6 * 24 * 3600 * 1000).toISOString()
+
+    // Once per week: whoever was already charged in the last 6 days is skipped.
+    const { data: alreadyCharged } = await supabase
+      .from('transactions')
+      .select('from_user_id')
+      .eq('type', 'tax')
+      .eq('description', DESCRIPTION)
+      .gte('created_at', sixDaysAgo)
+    const charged = new Set((alreadyCharged || []).map((t: any) => t.from_user_id))
 
     // Configuration des prélèvements
     const BILLS = 150 // Loyer + Eau + Electricité
@@ -36,7 +42,7 @@ export async function GET(request: NextRequest) {
     let processedUsers = 0
 
     for (const profile of profiles) {
-      if (profile.balance <= 0) continue
+      if (profile.balance <= 0 || charged.has(profile.id)) continue
 
       let toPay = 0
       
@@ -51,7 +57,7 @@ export async function GET(request: NextRequest) {
 
       if (toPay > 0) {
         try {
-          await debit(profile.id, toPay, 'tax', 'Prélèvement Hebdomadaire (Loyer, Factures, Impôts)')
+          await debit(profile.id, toPay, 'tax', DESCRIPTION)
           totalCollected += toPay
           processedUsers++
         } catch (e) {

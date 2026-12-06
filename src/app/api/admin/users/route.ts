@@ -49,8 +49,9 @@ export async function PATCH(request: NextRequest) {
         const { userId, ...updates } = await request.json()
         if (!userId) return NextResponse.json({ error: 'userId requis' }, { status: 400 })
 
-        // Whitelist updatable fields
-        const ALLOWED = ['pronote_id', 'health', 'hunger', 'thirst', 'fatigue', 'hygiene', 'alcohol', 'balance', 'first_connection', 'nickname_rp']
+        // Whitelist updatable fields. Never balance: money moves only through
+        // money.ts (admin gifts: /api/admin/give-money).
+        const ALLOWED = ['pronote_id', 'health', 'hunger', 'thirst', 'fatigue', 'hygiene', 'alcohol', 'first_connection', 'nickname_rp']
         const payload: Record<string, any> = {}
         for (const key of ALLOWED) {
             if (key in updates) {

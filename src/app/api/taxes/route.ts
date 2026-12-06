@@ -1,5 +1,5 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
-import { debit, moneyErrorResponse } from '@/lib/money'
+import { credit, debit, moneyErrorResponse } from '@/lib/money'
 import { NextResponse } from 'next/server'
 
 export async function GET() {
@@ -56,16 +56,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, message: 'Already paid' })
     }
 
-    const totalToPay = claimed.reduce((sum, d) => sum + Number(d.amount), 0)
+    // Positive rows are debts to pay; negative rows are admin bonuses to collect.
+    const round = (n: number) => Math.round(n * 100) / 100
+    const totalToPay = round(claimed.filter(d => Number(d.amount) > 0).reduce((sum, d) => sum + Number(d.amount), 0))
+    const totalBonus = round(claimed.filter(d => Number(d.amount) < 0).reduce((sum, d) => sum - Number(d.amount), 0))
 
     try {
-      await debit(user.id, totalToPay, 'tax', `Règlement d'impôts / amendes (${claimed.length} doc(s))`)
+      if (totalToPay > 0) {
+        await debit(user.id, totalToPay, 'tax', `Règlement d'impôts / amendes (${claimed.length} doc(s))`)
+      }
     } catch (e) {
       // Payment refused: give the debts back.
       await supabase.from('taxes').update({ is_paid: false, paid_at: null }).in('id', claimed.map(d => d.id))
       const moneyRes = moneyErrorResponse(e)
       if (moneyRes) return moneyRes
       throw e
+    }
+
+    if (totalBonus > 0) {
+      await credit(user.id, totalBonus, 'admin', `Prime perçue (${claimed.filter(d => Number(d.amount) < 0).length} prime(s))`)
     }
 
     return NextResponse.json({ success: true })
