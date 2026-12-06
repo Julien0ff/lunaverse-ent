@@ -8,15 +8,28 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        lv: {
+          bg: 'var(--lv-bg)',
+          panel: 'var(--lv-panel)',
+          card: 'var(--lv-card)',
+          'card-hover': 'var(--lv-card-hover)',
+          line: 'var(--lv-line)',
+          text: 'var(--lv-text)',
+          'text-2': 'var(--lv-text-2)',
+          muted: 'var(--lv-muted)',
+          accent: 'var(--lv-accent-text)',
+          positive: 'var(--lv-positive)',
+          negative: 'var(--lv-negative)',
+        },
         discord: {
-          blurple: '#5865F2',
-          dark: '#2C2F33',
-          darker: '#1E2124',
-          darkest: '#18191C',
-          success: '#57F287',
-          error: '#ED4245',
+          blurple: '#3346ff',
+          dark: '#14141b',
+          darker: '#0b0b10',
+          darkest: '#0b0b10',
+          success: '#7ee0a8',
+          error: '#ff8a8a',
           warning: '#FEE75C',
-          muted: '#8D9299',
+          muted: '#8b8c99',
         },
       },
       fontFamily: {

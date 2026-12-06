@@ -1,0 +1,33 @@
+/* LunaVerse « B · Revolut » design tokens — single dark theme.
+   Every colour, radius and duration lives here so a light mode can be added later. */
+:root {
+  --lv-bg: #0b0b10;
+  --lv-panel: #14141b;
+  --lv-card: #1c1c25;
+  --lv-card-hover: #24242e;
+  --lv-line: #26262f;
+  --lv-active: #1f1f29;
+  --lv-text: #e8e8ee;
+  --lv-text-2: #c9cad3;
+  --lv-muted: #8b8c99;
+  --lv-accent-text: #a9b4ff;
+  --lv-accent: #3346ff;
+  --lv-positive: #7ee0a8;
+  --lv-negative: #ff8a8a;
+  --lv-gradient: linear-gradient(135deg, #000044 0%, #0a1590 55%, #3346ff 100%);
+
+  --lv-r-card: 22px;
+  --lv-r-panel: 24px;
+  --lv-r-control: 14px;
+
+  --lv-fast: 150ms;
+  --lv-base: 220ms;
+  --lv-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lv-fast: 0ms;
+    --lv-base: 0ms;
+  }
+}

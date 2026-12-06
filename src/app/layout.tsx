@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter } from 'next/font/google'
+import '@/styles/tokens.css'
 import './globals.css'
-import './themes.css'
 import { AuthProvider } from '@/context/AuthContext'
 import { LanguageProvider } from '@/context/LanguageContext'
 import { NotificationProvider } from '@/context/NotificationContext'
 import AppShell from '@/components/AppShell'
-import ThemeApplier from '@/components/ThemeApplier'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -30,7 +29,6 @@ export const metadata: Metadata = {
     apple: '/logo.png'
   },
   manifest: '/manifest.json',
-  themeColor: '#5865F2',
   appleWebApp: {
     title: 'LunaVerse',
     statusBarStyle: 'default',
@@ -46,6 +44,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  themeColor: '#0b0b10',
 }
 
 export default function RootLayout({
@@ -56,7 +55,6 @@ export default function RootLayout({
   return (
     <html lang="fr">
       <body className={inter.className}>
-        <ThemeApplier />
         <AuthProvider>
           <LanguageProvider>
             <NotificationProvider>

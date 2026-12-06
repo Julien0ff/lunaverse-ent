@@ -7,15 +7,16 @@
 
 /* ─── Design Tokens ────────────────────────────────────────── */
 :root {
-  --discord-blurple: #5865F2;
-  --discord-blurple-dark: #4752C4;
-  --discord-dark: #2C2F33;
-  --discord-darker: #1E2124;
-  --discord-darkest: #18191C;
-  --discord-success: #57F287;
-  --discord-error: #ED4245;
+  /* Legacy names, kept for pages not redesigned yet; they now read the B·Revolut tokens. */
+  --discord-blurple: var(--lv-accent);
+  --discord-blurple-dark: #0a1590;
+  --discord-dark: var(--lv-panel);
+  --discord-darker: var(--lv-bg);
+  --discord-darkest: var(--lv-bg);
+  --discord-success: var(--lv-positive);
+  --discord-error: var(--lv-negative);
   --discord-warning: #FEE75C;
-  --discord-muted: #8D9299;
+  --discord-muted: var(--lv-muted);
   --sidebar-w: 260px;
 }
 
@@ -32,8 +33,8 @@ html,
 body {
   max-width: 100vw;
   overflow-x: hidden;
-  background-color: var(--discord-dark);
-  color: white;
+  background-color: var(--lv-bg);
+  color: var(--lv-text);
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -55,12 +56,12 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(88, 101, 242, 0.35);
+  background: var(--lv-line);
   border-radius: 99px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--discord-blurple);
+  background: var(--lv-muted);
 }
 
 /* Custom Scrollbar for inner components */
@@ -364,19 +365,15 @@ a {
 }
 
 .glass-card {
-  background: rgba(24, 25, 28, 0.6);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 18px;
+  background: var(--lv-card);
+  border: none;
+  border-radius: var(--lv-r-card);
   padding: 1.5rem;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
-  transition: border-color 0.25s, box-shadow 0.25s;
+  transition: background var(--lv-fast) var(--lv-ease);
 }
 
 .glass-card:hover {
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  background: var(--lv-card-hover);
 }
 
 /* ─── Inputs ───────────────────────────────────────────────── */
@@ -493,15 +490,14 @@ textarea.glass-input {
 }
 
 .btn-primary {
-  background: var(--discord-blurple);
-  color: white;
-  box-shadow: 0 4px 15px rgba(88, 101, 242, 0.3);
+  background: var(--lv-gradient);
+  color: #fff;
+  min-height: 44px;
+  border-radius: var(--lv-r-control);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--discord-blurple-dark);
-  box-shadow: 0 6px 20px rgba(88, 101, 242, 0.45);
-  transform: translateY(-1px);
+  filter: brightness(1.12);
 }
 
 .btn-success {
@@ -517,26 +513,26 @@ textarea.glass-input {
 }
 
 .btn-error {
-  background: var(--discord-error);
-  color: white;
-  box-shadow: 0 4px 15px rgba(237, 66, 69, 0.3);
+  background: rgba(255, 138, 138, 0.14);
+  color: var(--lv-negative);
+  min-height: 44px;
+  border-radius: var(--lv-r-control);
 }
 
 .btn-error:hover:not(:disabled) {
-  filter: brightness(1.1);
-  transform: translateY(-1px);
+  background: rgba(255, 138, 138, 0.22);
 }
 
 .btn-ghost {
-  background: rgba(255, 255, 255, 0.06);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--lv-card);
+  color: var(--lv-text);
+  border: 1px solid var(--lv-line);
+  min-height: 44px;
+  border-radius: var(--lv-r-control);
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-1px);
+  background: var(--lv-card-hover);
 }
 
 /* ─── Sidebar — styles résiduels (la sidebar utilise des inline styles) ── */
@@ -1120,125 +1116,32 @@ textarea.glass-input {
   animation: progress linear forwards;
 }
 
-/* ─── Light Theme ─────────────────────────────────────────── */
-.theme-light {
-  --discord-dark: #f3f4f6;
-  --discord-darker: #e5e7eb;
-  --discord-darkest: #d1d5db;
-  --discord-muted: #6b7280;
-  --card-bg: rgba(243, 244, 246, 0.95);
-  --card-border: rgba(0, 0, 0, 0.08);
-  --text-main: #1f2937;
-}
 
-.theme-light body {
-  background-color: var(--discord-dark);
-  color: var(--text-main);
-}
 
-.theme-light .card, 
-.theme-light .glass-card {
-  background: white;
-  border-color: rgba(0, 0, 0, 0.08);
-  color: var(--text-main);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
-}
 
-.theme-light .card:hover, 
-.theme-light .glass-card:hover {
-  border-color: rgba(0, 0, 0, 0.15);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.1);
-}
 
-.theme-light .text-white {
-  color: #111827 !important;
-}
 
-.theme-light .text-discord-muted {
-  color: #4b5563 !important;
-}
 
-.theme-light .glass-input {
-  background: white;
-  border-color: #d1d5db;
-  color: #111827;
-}
 
-.theme-light .glass-input:focus {
-  border-color: var(--discord-blurple);
-  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.15);
-}
 
-.theme-light .shop-item-card {
-  background: white;
-  border-color: rgba(0, 0, 0, 0.08);
-}
 
-.theme-light .shop-item-thumb {
-  background: #f9fafb;
-  border-bottom-color: #f3f4f6;
-}
 
-.theme-light .casino-card {
-  background: white;
-  border-color: rgba(0, 0, 0, 0.08);
-}
 
-.theme-light .slot-reel {
-  background: #f3f4f6;
-  border-color: #e5e7eb;
-  color: #111827;
-}
 
-.theme-light .post-card {
-  background: white;
-  border-color: rgba(0, 0, 0, 0.08);
-}
 
-.theme-light .sidebar-link.active {
-  background: rgba(88, 101, 242, 0.1);
-  color: var(--discord-blurple);
-}
 
-.theme-light .luna-checkbox {
-  background: #f3f4f6;
-  border-color: #d1d5db;
-}
 
-.theme-light .bg-white\/3 { background-color: rgba(0,0,0,0.02) !important; }
-.theme-light .bg-white\/5 { background-color: rgba(0,0,0,0.04) !important; }
-.theme-light .bg-white\/10 { background-color: rgba(0,0,0,0.08) !important; }
-.theme-light .bg-white\/20 { background-color: rgba(0,0,0,0.12) !important; }
-.theme-light .border-white\/5 { border-color: rgba(0,0,0,0.05) !important; }
-.theme-light .border-white\/10 { border-color: rgba(0,0,0,0.1) !important; }
-.theme-light .border-white\/20 { border-color: rgba(0,0,0,0.15) !important; }
 
-/* Sidebar & Nav in Light Mode */
-.theme-light aside {
-  background: white !important;
-  border-right: 1px solid rgba(0,0,0,0.08) !important;
-}
 
-.theme-light .sidebar-footer {
-  border-top-color: rgba(0,0,0,0.05) !important;
-}
 
-.theme-light .sidebar-link:hover {
-  background: rgba(0,0,0,0.03) !important;
-}
 
-.theme-light .admin-nav-item {
-  background: rgba(0,0,0,0.03);
-  border-color: rgba(0,0,0,0.05);
-}
 
-.theme-light .admin-nav-item:hover {
-  background: rgba(0,0,0,0.05);
-}
 
-.theme-light .divide-white\/5 > * + * {
-  border-color: rgba(0,0,0,0.05) !important;
-}
+
+
+
+
+
 
 /* ─── Canteen Menu Size ────────────────────────────────────── */
 .canteen-menu-main {
@@ -1250,42 +1153,12 @@ textarea.glass-input {
   font-size: 1.25rem !important;
 }
 
-.theme-light .glass-input {
-  background: rgba(0, 0, 0, 0.03);
-  border-color: rgba(0, 0, 0, 0.1);
-  color: var(--text-main);
-}
 
-.theme-light .glass-input::placeholder {
-  color: var(--discord-muted);
-}
 
-.theme-light .glass-input:focus {
-  background: white;
-  border-color: var(--discord-blurple);
-}
 
-.theme-light .btn-ghost {
-  background: rgba(0, 0, 0, 0.03);
-  border-color: rgba(0, 0, 0, 0.1);
-  color: var(--text-main);
-}
 
-.theme-light .btn-ghost:hover {
-  background: rgba(0, 0, 0, 0.06);
-}
 
-.theme-light .text-discord-muted {
-  color: var(--discord-muted) !important;
-}
 
-.theme-light .text-white {
-  color: var(--text-main) !important;
-}
-
-.theme-light .sidebar-transition {
-  background-color: var(--discord-darker) !important;
-}
 
 /* ─── Onboarding Tutorial ──────────────────────────────────── */
 

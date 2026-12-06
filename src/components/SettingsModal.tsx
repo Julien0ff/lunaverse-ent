@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Image from 'next/image'
-import { X, Moon, Sun, Languages, Bell, Shield, User, Rocket, Zap, Settings, Check, ExternalLink, Palette, MessageSquarePlus, Bug, Send } from 'lucide-react'
+import { X, Languages, Bell, Shield, User, Rocket, Settings, Check, ExternalLink, MessageSquarePlus, Bug, Send } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
@@ -14,9 +14,8 @@ interface SettingsModalProps {
 }
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<'profile' | 'appearance' | 'language' | 'notifications' | 'suggestions' | 'bugs'>('profile')
+  const [activeTab, setActiveTab] = useState<'profile' | 'language' | 'notifications' | 'suggestions' | 'bugs'>('profile')
   const [mounted, setMounted] = useState(false)
-  const [selectedTheme, setSelectedTheme] = useState('dark')
   const [webEnabled, setWebEnabled] = useState(false)
   const [dmsEnabled, setDmsEnabled] = useState(true)
   const [showPrivacy, setShowPrivacy] = useState(false)
@@ -70,9 +69,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   }, [supabase])
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('lunaverse-theme') || 'dark'
-    setSelectedTheme(savedTheme)
-    
     const savedWeb = localStorage.getItem('lunaverse-web-notifications')
     setWebEnabled(savedWeb !== 'false')
 
@@ -106,16 +102,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   const toggleWeb = () => {
     alert("T'as compris");
-  }
-
-  const handleThemeChange = (themeId: string) => {
-    setSelectedTheme(themeId)
-    localStorage.setItem('lunaverse-theme', themeId)
-    const root = document.documentElement
-    root.classList.remove('theme-light')
-    if (themeId === 'light') {
-      root.classList.add('theme-light')
-    }
   }
 
   const submitFeedback = async (type: 'suggestion' | 'bug') => {
@@ -165,17 +151,12 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   const TABS = [
     { id: 'profile', label: t('settings.general'), icon: User },
-    { id: 'appearance', label: t('settings.appearance'), icon: Palette },
     { id: 'language', label: t('settings.language'), icon: Languages },
     { id: 'notifications', label: t('settings.notifications'), icon: Bell },
     { id: 'suggestions', label: 'Suggestions', icon: MessageSquarePlus },
     { id: 'bugs', label: 'Signaler un Bug', icon: Bug },
   ]
 
-  const THEMES = [
-    { id: 'dark', name: t('settings.theme.dark'), icon: Moon, desc: 'Classique & Reposant' },
-    { id: 'light', name: t('settings.theme.light'), icon: Sun, desc: 'Solaire & Épuré' },
-  ]
 
 
 
@@ -245,34 +226,6 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 </div>
                 <div className="p-6 rounded-[32px] bg-white/5 border border-white/5 text-sm text-discord-muted leading-relaxed">
                    Les paramètres de votre compte sont automatiquement gérés par la liaison Discord. Pour changer votre nom ou votre avatar, modifiez votre profil sur Discord et attendez la prochaine synchronisation.
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'appearance' && (
-              <div className="space-y-8 animate-slideUp">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {THEMES.map(theme => (
-                    <button 
-                      key={theme.id}
-                      onClick={() => handleThemeChange(theme.id)}
-                      className={clsx(
-                        'group p-6 rounded-[32px] border text-left transition-all relative overflow-hidden',
-                        selectedTheme === theme.id 
-                          ? 'bg-discord-blurple/10 border-discord-blurple shadow-2xl shadow-discord-blurple/10' 
-                          : 'bg-white/3 border-white/5 hover:bg-white/5 hover:border-white/10'
-                      )}
-                    >
-                      <div className="flex items-center justify-between mb-4">
-                        <div className={clsx('p-4 rounded-2xl transition-colors', selectedTheme === theme.id ? 'bg-discord-blurple text-white' : 'bg-white/5 text-discord-muted group-hover:text-white')}>
-                          <theme.icon size={24} />
-                        </div>
-                        {selectedTheme === theme.id && <Zap size={16} className="text-discord-blurple fill-current" />}
-                      </div>
-                      <p className="font-black text-white text-xl">{theme.name}</p>
-                      <p className="text-xs text-discord-muted mt-1 leading-relaxed">{theme.desc}</p>
-                    </button>
-                  ))}
                 </div>
               </div>
             )}
