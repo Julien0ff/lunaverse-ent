@@ -48,7 +48,7 @@
   from { transform: translateY(24px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
-.lv-sheet { animation: lv-sheet-in var(--lv-base) var(--lv-ease) both; }
+.lv-sheet { animation: lv-sheet-in var(--lv-base) var(--lv-ease) backwards; }
 
 @keyframes lv-loader-slide {
   from { transform: translateX(-100%); }
@@ -66,10 +66,10 @@
   to { background-position: -200% 0; }
 }
 
-.lv-page { animation: lv-page-in var(--lv-base) var(--lv-ease) both; }
+.lv-page { animation: lv-page-in var(--lv-base) var(--lv-ease) backwards; }
 
 .lv-rise {
-  animation: lv-rise-in var(--lv-base) var(--lv-ease) both;
+  animation: lv-rise-in var(--lv-base) var(--lv-ease) backwards;
   animation-delay: calc(var(--i, 0) * 40ms);
 }
 

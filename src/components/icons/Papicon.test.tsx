@@ -26,3 +26,16 @@ describe('Papicon', () => {
     }
   })
 })
+
+describe('Papicon markup', () => {
+  const KNOWN = new Set(['path', 'circle', 'rect', 'g', 'ellipse', 'line', 'polygon', 'polyline', 'defs', 'clipPath', 'mask'])
+  it('only contains real SVG elements (no whitespace-merged tags like <pathd=)', () => {
+    for (const name of PAPICON_NAMES) {
+      const html = renderToStaticMarkup(<Papicon name={name} />)
+      const inner = html.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
+      const tags = Array.from(inner.matchAll(/<([a-zA-Z][\w-]*)/g)).map(m => m[1])
+      expect(tags.length, name).toBeGreaterThan(0)
+      for (const tag of tags) expect(KNOWN.has(tag), `${name}: <${tag}`).toBe(true)
+    }
+  })
+})

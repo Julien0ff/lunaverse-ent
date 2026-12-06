@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { greeting, homeworkSubtitle, nextLesson, pickMenu, upcomingHomework, type Course } from './dashboard-data'
+import { forStudentClass, greeting, homeworkSubtitle, nextLesson, pickMenu, upcomingHomework, type Course } from './dashboard-data'
 
 // 2026-12-05 is a Saturday (day_of_week 6), 2026-12-07 a Monday (1).
 const at = (iso: string) => new Date(iso)
@@ -70,4 +70,18 @@ describe('homeworkSubtitle', () => {
   it('has a zero form', () => expect(homeworkSubtitle(0)).toBe('Aucun devoir à venir'))
   it('has a singular', () => expect(homeworkSubtitle(1)).toBe('1 devoir à venir'))
   it('has a plural', () => expect(homeworkSubtitle(2)).toBe('2 devoirs à venir'))
+})
+
+describe('forStudentClass', () => {
+  const items = [
+    { target_class: '3eA', subject: 'Maths' },
+    { target_class: '4B', subject: 'Anglais' },
+    { target_class: 'all', subject: 'Sport' },
+  ]
+  it("keeps only the student's class and whole-school items", () => {
+    expect(forStudentClass(items, '3GA').map(i => i.subject)).toEqual(['Maths', 'Sport'])
+  })
+  it('keeps everything when there is no student class (staff)', () => {
+    expect(forStudentClass(items, null)).toHaveLength(3)
+  })
 })

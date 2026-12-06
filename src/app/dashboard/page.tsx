@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Amount } from '@/components/ui/Amount'
 import { Papicon } from '@/components/icons/Papicon'
 import {
-  greeting, homeworkSubtitle, nextLesson, pickMenu, upcomingHomework,
+  forStudentClass, greeting, homeworkSubtitle, nextLesson, pickMenu, upcomingHomework,
   type Course, type Homework, type MenuItem,
 } from '@/lib/dashboard-data'
 
@@ -69,8 +69,8 @@ export default function Dashboard() {
     if (!profile?.id) return
     const json = (url: string) => fetch(url).then(r => (r.ok ? r.json() : null)).catch(() => null)
     loadTransactions()
-    json('/api/edt').then(d => setCourses(d?.courses ?? []))
-    json('/api/devoirs').then(d => setHomeworks(d?.homeworks ?? []))
+    json('/api/edt').then(d => setCourses(forStudentClass<Course>(d?.courses ?? [], d?.studentClass)))
+    json('/api/devoirs').then(d => setHomeworks(forStudentClass<Homework>(d?.homeworks ?? [], d?.studentClass)))
     json('/api/cantine/menu').then(d => setMenu(pickMenu(d, now)))
   }, [profile?.id, now])
 

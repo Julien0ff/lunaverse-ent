@@ -35,3 +35,16 @@ describe('design tokens', () => {
     expect(cfg.theme.extend.colors.lv.card).toBe('var(--lv-card)')
   })
 })
+
+describe('motion never leaves a transform behind', () => {
+  // A filled `both` animation keeps transform: matrix(...) after it ends, which makes
+  // the wrapper the containing block of every position:fixed modal inside a page.
+  it('page, card and sheet entrances fill backwards only', () => {
+    const css = read('src/styles/tokens.css')
+    for (const cls of ['lv-page', 'lv-rise', 'lv-sheet']) {
+      const rule = css.match(new RegExp(`\\.${cls}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+      expect(rule, cls).toMatch(/animation:[^;]*\bbackwards\b/)
+      expect(rule, cls).not.toMatch(/\bboth\b/)
+    }
+  })
+})

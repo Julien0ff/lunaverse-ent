@@ -1,3 +1,5 @@
+import { areClassesMatching } from './classes'
+
 export type Course = {
   subject: string
   teacher_name?: string | null
@@ -70,4 +72,10 @@ export function pickMenu(
 export function homeworkSubtitle(count: number): string {
   if (count <= 0) return 'Aucun devoir à venir'
   return `${count} devoir${count > 1 ? 's' : ''} à venir`
+}
+
+/** Items for the student's own class (plus whole-school ones); staff (no class) see everything. */
+export function forStudentClass<T>(items: (T & { target_class?: string | null })[], studentClass: string | null | undefined): T[] {
+  if (!studentClass) return items
+  return items.filter(i => !i.target_class || areClassesMatching(i.target_class, studentClass))
 }
