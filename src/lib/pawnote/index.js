@@ -22373,7 +22373,7 @@ var ae = async (e2, s2 = null) => {
   })(rawData);
 };
 var re = async (e2, s2) => {
-  const t2 = W(e2), n2 = new Y(e2, "Identification", { [t2.data]: { genreConnexion: 0, genreEspace: e2.information.accountKind, identifiant: s2.username, pourENT: s2.useCAS, enConnexionAuto: false, demandeConnexionAuto: false, enConnexionAppliMobile: s2.reuseMobileAuthentication, demandeConnexionAppliMobile: s2.requestFirstMobileAuthentication, demandeConnexionAppliMobileJeton: s2.requestFromQRCode, uuidAppliMobile: s2.deviceUUID, loginTokenSAV: "", informationsAppareil: { modele: "iPhone18,3", platforme: "iOS" } } });
+  const t2 = W(e2), n2 = new Y(e2, "Identification", { [t2.data]: { genreConnexion: 0, genreEspace: e2.information.accountKind, identifiant: s2.username, pourENT: s2.useCAS, enConnexionAuto: false, demandeConnexionAuto: false, enConnexionAppliMobile: s2.reuseMobileAuthentication, demandeConnexionAppliMobile: s2.requestFirstMobileAuthentication, demandeConnexionAppliMobileJeton: s2.requestFromQRCode, uuidAppliMobile: s2.deviceUUID, loginTokenSAV: s2.loginTokenSAV ?? "", informationsAppareil: { modele: "iPhone18,3", platforme: "iOS" } } });
   const data = (await n2.send()).data[t2.data];
   e2.identData = data;
   return data;
@@ -22664,7 +22664,7 @@ var fe = { fd: 1, login: true };
 var he = async (e2, s2) => {
   const t2 = r(s2.url), { information: n2, version: i2 } = await K({ base: t2, kind: s2.kind, cookies: ["appliMobile=1"], params: fe }, e2.fetcher);
   e2.information = n2, e2.instance = { version: i2 }, e2.instance = await ae(e2, s2.navigatorIdentifier);
-  const a2 = await re(e2, { username: s2.username, deviceUUID: s2.deviceUUID, requestFirstMobileAuthentication: false, reuseMobileAuthentication: true, requestFromQRCode: false, useCAS: false });
+  const a2 = await re(e2, { username: s2.username, deviceUUID: s2.deviceUUID, loginTokenSAV: s2.token, requestFirstMobileAuthentication: false, reuseMobileAuthentication: true, requestFromQRCode: false, useCAS: false });
   be(s2, "token", a2);
   const o2 = De(a2, s2.username, s2.token), c2 = we(e2, a2, o2), u2 = await oe(e2, c2);
   Ae(e2, u2, o2);
@@ -22680,7 +22680,7 @@ var De = (e2, s2, t2) => {
   return new i.default.util.ByteStringBuffer(i.default.util.encodeUtf8(s2.toLowerCase() + n2));
 };
 var be = (e2, s2, t2) => {
-  1 === t2.modeCompLog && (e2.username = e2.username.toLowerCase()), 1 === t2.modeCompMdp && (e2[s2] = e2[s2].toLowerCase());
+  1 === t2.modeCompLog && (e2.username = e2.username.toLowerCase()), 1 === t2.modeCompMdp && s2 === "password" && (e2[s2] = e2[s2].toLowerCase());
 };
 var we = (e2, s2, t2) => {
   try {
@@ -24058,3 +24058,6 @@ exports.sessionClasses = (session) => session.classes || [];
 
 
 
+
+// Test hooks (internal helpers, not part of the public API).
+exports.__test = { transformCredentials: be, identify: re, Request: Y, loginToken: he };
