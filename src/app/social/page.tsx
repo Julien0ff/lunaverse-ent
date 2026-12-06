@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
 import { renderMarkdown } from '@/lib/markdown'
 import clsx from 'clsx'
+import { renderMarkdown } from '@/lib/markdown'
 
 interface Post {
   id: string
