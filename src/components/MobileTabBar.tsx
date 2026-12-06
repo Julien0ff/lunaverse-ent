@@ -8,13 +8,26 @@ import { useAuth } from '@/context/AuthContext'
 import { Papicon } from '@/components/icons/Papicon'
 import { MOBILE_TABS, NAV_GROUPS, SECONDARY_NAV, adminItems, isActive, type NavItem } from '@/lib/nav'
 import SettingsModal from './SettingsModal'
-import { GroupTitle, NavLink } from './navParts'
+import { GroupTitle, PRONOTE_URL } from './navParts'
 
 const TAB_HREFS = new Set(MOBILE_TABS.map(t => t.href))
 const MORE: NavItem[] = [
   ...NAV_GROUPS.flatMap(g => g.items).filter(i => !TAB_HREFS.has(i.href)),
   ...SECONDARY_NAV,
 ]
+
+const TILE = 'lv-press flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-[18px] bg-lv-card px-1 text-center text-[12px] font-semibold leading-tight text-lv-text-2'
+
+/** One square shortcut in the « Plus » sheet. */
+function SheetTile({ item, pathname, onNavigate }: { item: NavItem; pathname: string; onNavigate: () => void }) {
+  const external = item.external || item.href === 'PRONOTE'
+  const active = !external && isActive(pathname, item.href)
+  const body = <><Papicon name={item.icon} size={22} className={active ? 'text-[#8f9bff]' : 'text-lv-muted'} /><span className="line-clamp-2">{item.label}</span></>
+  const cls = clsx(TILE, active && '!bg-[rgba(51,70,255,.22)] !text-lv-text')
+  return external
+    ? <a href={item.href === 'PRONOTE' ? PRONOTE_URL : item.href} target="_blank" rel="noopener noreferrer" className={cls} onClick={onNavigate}>{body}</a>
+    : <Link href={item.href} className={cls} aria-current={active ? 'page' : undefined} onClick={onNavigate}>{body}</Link>
+}
 
 /** Bottom tab bar for phones: four tabs plus « Plus », which opens a sheet with everything else. */
 export default function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number }) {
@@ -59,27 +72,27 @@ export default function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number
         <div className="md:hidden fixed inset-0 z-[110]" role="dialog" aria-modal="true" aria-label="Plus">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
           <div className="lv-sheet absolute left-0 right-0 bottom-[var(--lv-tabbar)] max-h-[calc(100dvh-var(--lv-tabbar)-var(--lv-safe-top)-24px)] overflow-y-auto overscroll-contain rounded-t-[24px] bg-lv-panel border-t border-lv-line px-3 pt-3 pb-4">
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-lv-line" />
-            {MORE.map(item => (
-              <NavLink key={item.href} item={item} pathname={pathname} onNavigate={() => setOpen(false)} />
-            ))}
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-lv-line" />
+            <div className="grid grid-cols-3 gap-2">
+              {MORE.map(item => <SheetTile key={item.href} item={item} pathname={pathname} onNavigate={() => setOpen(false)} />)}
+            </div>
             {admin.length > 0 && (
               <>
-                <div className="h-4" />
-                <GroupTitle>Admin</GroupTitle>
-                {admin.map(item => (
-                  <NavLink key={item.href} item={item} pathname={pathname} onNavigate={() => setOpen(false)} />
-                ))}
+                <div className="mt-5"><GroupTitle>Admin</GroupTitle></div>
+                <div className="grid grid-cols-3 gap-2">
+                  {admin.map(item => <SheetTile key={item.href} item={item} pathname={pathname} onNavigate={() => setOpen(false)} />)}
+                </div>
               </>
             )}
-            <div className="my-3 mx-3 h-px bg-lv-line" />
-            <NavLink item={{ href: '/profile', label: 'Profil', icon: 'user' }} pathname={pathname} onNavigate={() => setOpen(false)} />
-            <button onClick={() => { setOpen(false); setIsSettingsOpen(true) }} className="lv-press w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-[14px] text-lv-text-2">
-              <Papicon name="gears" size={20} className="text-lv-muted" /> Paramètres
-            </button>
-            <button onClick={() => signOut()} className="lv-press w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-[14px] text-lv-negative">
-              <Papicon name="logout" size={20} /> Déconnexion
-            </button>
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              <SheetTile item={{ href: '/profile', label: 'Profil', icon: 'user' }} pathname={pathname} onNavigate={() => setOpen(false)} />
+              <button onClick={() => { setOpen(false); setIsSettingsOpen(true) }} className={TILE}>
+                <Papicon name="gears" size={22} className="text-lv-muted" /> Paramètres
+              </button>
+              <button onClick={() => signOut()} className={clsx(TILE, '!text-lv-negative')}>
+                <Papicon name="logout" size={22} /> Déconnexion
+              </button>
+            </div>
           </div>
         </div>
       )}

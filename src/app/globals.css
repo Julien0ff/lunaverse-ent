@@ -377,6 +377,10 @@ a {
   background: var(--lv-card-hover);
 }
 
+/* Horizontal chip rows scroll without a visible bar. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
 /* ─── Inputs ───────────────────────────────────────────────── */
 .glass-input, .lv-input {
   background: var(--lv-card);
