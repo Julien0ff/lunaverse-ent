@@ -1,3 +1,4 @@
+import { adminGuard } from '@/lib/auth-server'
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 
@@ -29,6 +30,9 @@ async function getAdminStatus(supabase: any, userId: string) {
 
 // ── GET: Fetch all announcements ──────────────────────────────────────────────
 export async function GET(req: Request) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
   try {
     const supabase = createSupabaseServer()
     const { data: { user } } = await supabase.auth.getUser()
@@ -69,6 +73,9 @@ export async function GET(req: Request) {
 // ── POST: Create a new pending announcement ─────────────────────────────────────
 // ── POST: Create a new announcement ─────────────────────────────────────
 export async function POST(req: Request) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
   try {
     const supabase = createSupabaseServer()
     const { data: { user } } = await supabase.auth.getUser()
@@ -111,6 +118,9 @@ export async function POST(req: Request) {
 
 // ── PUT: Update or Publish an announcement ──────────────────────────────────────
 export async function PUT(req: Request) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
   try {
     const supabase = createSupabaseServer()
     const { data: { user } } = await supabase.auth.getUser()
@@ -156,6 +166,9 @@ export async function PUT(req: Request) {
 
 // ── DELETE: Remove an announcement ──────────────────────────────────────────────
 export async function DELETE(req: Request) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
   try {
     const supabase = createSupabaseServer()
     const { data: { user } } = await supabase.auth.getUser()

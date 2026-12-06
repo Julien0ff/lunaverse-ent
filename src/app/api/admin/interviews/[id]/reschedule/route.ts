@@ -1,3 +1,4 @@
+import { adminGuard } from '@/lib/auth-server'
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
@@ -11,6 +12,9 @@ async function getAdminStatus(supabase: any, userId: string) {
 }
 
 export async function POST(req: Request, { params }: { params: { id: string } }) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
   try {
     const supabase = createSupabaseServer()
     const { data: { user } } = await supabase.auth.getUser()

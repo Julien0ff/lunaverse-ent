@@ -11,17 +11,12 @@ export async function GET(request: Request) {
         const supabase = createSupabaseServer()
         const { data: { user }, error } = await supabase.auth.getUser()
         
-        // Fallback: accept userId from query param if server-side session cookie failed
-        const url = new URL(request.url)
-        const fallbackUserId = url.searchParams.get('userId')
-        const userId = user?.id || fallbackUserId
+        // Only the authenticated session decides whose roles are returned.
+        const userId = user?.id
         
         if (!userId) {
-            console.log('[ROLES] No authenticated user found (no session, no fallback userId)')
+            console.log('[ROLES] No authenticated user found ')
             return NextResponse.json({ roles: [] })
-        }
-        if (!user?.id && fallbackUserId) {
-            console.log(`[ROLES] Using fallback userId from query param: ${fallbackUserId}`)
         }
 
         console.log(`[ROLES] Fetching roles for user: ${userId}`)

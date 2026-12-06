@@ -1,7 +1,11 @@
+import { adminGuard } from '@/lib/auth-server'
 import { NextResponse } from 'next/server'
 import { createSupabaseServer } from '@/lib/supabase-server'
 
 export async function GET() {
+  const denied = await adminGuard()
+  if (denied) return denied
+
   try {
     const supabase = createSupabaseServer()
     const { data: { user } } = await supabase.auth.getUser()

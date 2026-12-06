@@ -31,3 +31,16 @@ export async function requireAdmin(supabase: SupabaseClient, admin: SupabaseClie
     
     return isAdmin ? user : null
 }
+
+/**
+ * Route guard for /api/admin/* handlers: returns a 403 response when the caller
+ * is not an admin, or null when the request may proceed.
+ * Never rely on the middleware alone for authorization.
+ */
+export async function adminGuard() {
+    const { createSupabaseServer } = await import('@/lib/supabase-server')
+    const { createSupabaseAdmin } = await import('@/lib/supabase-admin')
+    const { NextResponse } = await import('next/server')
+    const user = await requireAdmin(createSupabaseServer(), createSupabaseAdmin())
+    return user ? null : NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+}

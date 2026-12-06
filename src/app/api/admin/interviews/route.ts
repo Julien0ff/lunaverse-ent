@@ -1,3 +1,4 @@
+import { adminGuard } from '@/lib/auth-server'
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 import { generateInterviewQuestions } from '@/lib/interview-questions'
@@ -5,6 +6,9 @@ import { generateInterviewQuestions } from '@/lib/interview-questions'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
     try {
         const supabase = createSupabaseServer()
         const { data: { user } } = await supabase.auth.getUser()
@@ -37,6 +41,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
     try {
         const supabase = createSupabaseServer()
         const { data: { user } } = await supabase.auth.getUser()

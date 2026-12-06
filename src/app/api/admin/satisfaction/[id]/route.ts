@@ -1,9 +1,13 @@
+import { adminGuard } from '@/lib/auth-server'
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request, { params }: { params: { id: string } }) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
     try {
         const supabase = createSupabaseServer()
         const { data, error } = await supabase
@@ -27,6 +31,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
 }
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
     try {
         const supabase = createSupabaseServer()
         const { data: { user } } = await supabase.auth.getUser()
@@ -49,6 +56,9 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 }
 
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  const denied = await adminGuard()
+  if (denied) return denied
+
     try {
         const supabase = createSupabaseServer()
         const { error } = await supabase
