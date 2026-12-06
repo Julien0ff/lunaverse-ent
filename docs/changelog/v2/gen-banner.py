@@ -121,10 +121,10 @@ panels_html = "".join(f"""
 </section>""" for bg, hl, w, h, p, ph in PANELS)
 
 HTML = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=block" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=SN+Pro:wght@400;500;600;700;800;900&display=block" rel="stylesheet">
 <style>
 *{{box-sizing:border-box;margin:0;padding:0}}
-body{{width:2000px;height:1390px;font-family:Inter,system-ui,sans-serif;color:#fff;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);overflow:hidden;background:#000}}
+body{{width:2000px;height:1390px;font-family:'SN Pro',system-ui,sans-serif;color:#fff;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);overflow:hidden;background:#000}}
 section{{position:relative;overflow:hidden;padding:44px 46px 0}}
 h2{{font-size:42px;line-height:1.08;font-weight:800;letter-spacing:-.02em}}
 h2 em{{font-style:normal;font-weight:700}}

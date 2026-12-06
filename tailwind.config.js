@@ -33,7 +33,7 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['"SN Pro Variable"', 'system-ui', '-apple-system', 'sans-serif'],
       },
     },
   },
