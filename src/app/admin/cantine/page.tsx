@@ -3,6 +3,11 @@
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
 import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
 import clsx from 'clsx'
 
 export default function AdminCantinePage() {
@@ -216,223 +221,121 @@ export default function AdminCantinePage() {
     setTimeout(() => setFeedback(''), 4000)
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
+  const deployScanner = async () => {
+    setDeploying(true)
+    showFeedback('')
+    try {
+      const res = await fetch('/api/admin/cantine/deploy-scanner', { method: 'POST' })
+      if (res.ok) {
+        showFeedback('✅ Scanner déployé sur Discord !')
+      } else {
+        const err = await res.json()
+        showFeedback(`❌ Erreur: ${err.error || 'Impossible de déployer.'}`)
+      }
+    } catch (e) {
+      showFeedback('❌ Erreur lors du déploiement.')
+    } finally {
+      setDeploying(false)
+    }
+  }
+
+  const tone = /^(✅|✨|📥)/.test(feedback) ? 'positive' : feedback.startsWith('❌') ? 'negative' : 'info'
+  const feedbackText = feedback.replace(/^(✅|✨|❌|⏳|📥)\s*/, '')
+  const COURSES: [string, string, (v: string) => void, string, boolean?][] = [
+    ['Entrée', starter, setStarter, 'ex. salade de saison'],
+    ['Plat principal', main, setMain, 'ex. poulet rôti', true],
+    ['Accompagnement', side, setSide, 'ex. riz, pâtes, fromage'],
+    ['Dessert', dessert, setDessert, 'ex. tarte aux pommes'],
+    ['Boisson', drink, setDrink, 'ex. jus d’orange'],
+  ]
+
+  if (loading) return (
+    <div>
+      <Skeleton className="mb-6 h-10 w-64 rounded-xl" />
+      <div className="grid gap-4 lg:grid-cols-[380px_1fr]"><Skeleton className="h-[520px] rounded-[var(--lv-r-card)]" /><Skeleton className="h-[520px] rounded-[var(--lv-r-card)]" /></div>
+    </div>
+  )
 
   return (
-    <div className="space-y-6 lv-rise max-w-6xl">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Gestion de la Cantine
-        </h1>
-        <p className="text-lv-muted mt-2">Préparez les menus de la semaine et déployez-les sur Discord.</p>
-      </div>
+    <div>
+      <PageHeader title="Cantine" subtitle="Préparer les menus et les publier sur Discord." />
+      {feedback && <Notice tone={tone} className="mb-4">{feedbackText}</Notice>}
 
-      {feedback && (
-        <div className={clsx(
- "p-4 rounded-xl font-bold flex items-center gap-2",
- feedback.includes('✅') ? "bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent" : "bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
- )}>
-          {feedback.includes('✅') ? <Papicon name="check" size={20} /> : <Papicon name="info" size={20} />}
-          {feedback}
+      <div className="grid gap-4 lg:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] lg:items-start">
+        <div className="space-y-4">
+          <Card index={0}>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h2 className="text-[16px] font-bold text-lv-text">Nouveau menu</h2>
+              <button type="button" onClick={generateAI} disabled={generating} className="lv-chip disabled:opacity-50">
+                {generating ? <Spinner /> : <Papicon name="sparkles" size={16} className="text-lv-accent" />} Proposer avec l’IA
+              </button>
+            </div>
+            <form onSubmit={addMenu} className="space-y-3">
+              <Field id="menu-date" label="Date">
+                <input id="menu-date" type="date" value={menuDate} onChange={e => setMenuDate(e.target.value)} required className="lv-input" />
+              </Field>
+              {COURSES.map(([label, value, set, ph, req]) => (
+                <Field key={label} id={`menu-${label}`} label={req ? `${label} (obligatoire)` : label}>
+                  <input id={`menu-${label}`} type="text" value={value} onChange={e => set(e.target.value)} placeholder={ph} required={req} className="lv-input" />
+                </Field>
+              ))}
+              <button type="submit" disabled={addingMenu} className="btn btn-primary w-full disabled:opacity-50">{addingMenu ? <Spinner /> : 'Ajouter au planning'}</button>
+            </form>
+          </Card>
+
+          <Card index={1}>
+            <h2 className="mb-4 text-[16px] font-bold text-lv-text">Horaires et salons</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="ct-start" label="Ouverture"><input id="ct-start" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} className="lv-input tabular-nums" /></Field>
+              <Field id="ct-end" label="Fermeture"><input id="ct-end" type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="lv-input tabular-nums" /></Field>
+            </div>
+            <div className="mt-3 space-y-3">
+              <Field id="ct-rp" label="Salon cantine (RP)"><input id="ct-rp" type="text" inputMode="numeric" value={rpChannelId} onChange={e => setRpChannelId(e.target.value)} placeholder="ID du salon" className="lv-input font-mono" /></Field>
+              <Field id="ct-menu" label="Salon des menus"><input id="ct-menu" type="text" inputMode="numeric" value={menuChannelId} onChange={e => setMenuChannelId(e.target.value)} placeholder="ID du salon" className="lv-input font-mono" /></Field>
+            </div>
+            <button onClick={saveSettings} disabled={savingSettings} className="btn btn-ghost mt-4 w-full disabled:opacity-50">{savingSettings ? <Spinner /> : 'Enregistrer'}</button>
+          </Card>
         </div>
-      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {/* Colonne Paramètres & Ajout Menu */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="glass-card p-6 space-y-6">
-            <h3 className="text-lg font-bold text-lv-text flex items-center gap-2">
-              <Papicon name="clock" size={20} className="text-[#FEE75C]" /> Horaires & Discord
-            </h3>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-wider">Ouverture</label>
-                <input
-                  type="time"
-                  value={startTime}
-                  onChange={e => setStartTime(e.target.value)}
-                  className="lv-input w-full"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-wider">Fermeture</label>
-                <input
-                  type="time"
-                  value={endTime}
-                  onChange={e => setEndTime(e.target.value)}
-                  className="lv-input w-full"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Cantine (RP)</label>
-                <input
-                  type="text"
-                  value={rpChannelId}
-                  onChange={e => setRpChannelId(e.target.value)}
-                  placeholder="ID Discord"
-                  className="lv-input w-full"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Annonces Menus</label>
-                <input
-                  type="text"
-                  value={menuChannelId}
-                  onChange={e => setMenuChannelId(e.target.value)}
-                  placeholder="ID Discord"
-                  className="lv-input w-full"
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={saveSettings}
-              disabled={savingSettings}
-              className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text w-full py-3 font-bold flex items-center justify-center gap-2"
-            >
-              {savingSettings ? <Spinner /> : <Papicon name="check" size={20} />}
-              Sauvegarder
+        <Card index={2}>
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto text-[16px] font-bold text-lv-text">Menus prévus · {menus.length}</h2>
+            <button onClick={exportPronoteCSV} disabled={menus.length === 0} className="lv-chip disabled:opacity-50" title="Fichier CSV à importer dans Pronote">
+              <Papicon name="arrow-left-down" size={16} /> CSV Pronote
+            </button>
+            <button onClick={deployScanner} disabled={deploying} className="lv-chip disabled:opacity-50" title="Publie la carte de cantine à scanner sur Discord">Publier la carte</button>
+            <button onClick={deployMenu} disabled={deploying || menus.length === 0} className="btn btn-primary disabled:opacity-50">
+              {deploying ? <Spinner /> : <Papicon name="arrow-right-up" size={18} />} Publier les menus
             </button>
           </div>
-
-          <div className="glass-card p-6">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-lv-text flex items-center gap-2">
-                <Papicon name="calendar" size={20} className="text-lv-positive" /> Ajouter un menu
-              </h3>
-              <button
-                type="button"
-                onClick={generateAI}
-                disabled={generating}
-                className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text text-sm px-3 py-1.5 flex items-center gap-2 rounded-lg"
-                title="Générer avec l'IA"
-              >
-                {generating ? <Spinner /> : <Papicon name="sparkles" size={16} />}
-                IA
-              </button>
+          {menus.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 py-12 text-center text-lv-muted">
+              <Papicon name="cutlery" size={32} />
+              <p className="text-[14px]">Aucun menu prévu pour le moment.</p>
             </div>
-            <form onSubmit={addMenu} className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Date</label>
-                <input type="date" value={menuDate} onChange={e => setMenuDate(e.target.value)} className="lv-input w-full" required />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Entrée</label>
-                <input type="text" value={starter} onChange={e => setStarter(e.target.value)} className="lv-input w-full" placeholder="Salade..." />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Plat Principal (Requis)</label>
-                <input type="text" value={main} onChange={e => setMain(e.target.value)} className="lv-input w-full" placeholder="Poulet frites..." required />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Plat secondaire / Accompagnement</label>
-                <input type="text" value={side} onChange={e => setSide(e.target.value)} className="lv-input w-full" placeholder="Riz, Pâtes, ou Camembert..." />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Dessert</label>
-                <input type="text" value={dessert} onChange={e => setDessert(e.target.value)} className="lv-input w-full" placeholder="Tarte aux pommes..." />
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Boisson</label>
-                <input type="text" value={drink} onChange={e => setDrink(e.target.value)} className="lv-input w-full" placeholder="Eau de source, Jus d'orange..." />
-              </div>
-              <button type="submit" disabled={addingMenu} className="btn bg-[rgba(126,224,168,.16)] hover:bg-[rgba(126,224,168,.12)] text-black w-full py-3 font-bold flex justify-center mt-2">
-                {addingMenu ? <Spinner /> : 'Ajouter au planning'}
-              </button>
-            </form>
-          </div>
-        </div>
-
-        {/* Colonne Liste des menus */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="glass-card p-6 min-h-[400px] flex flex-col">
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold text-lv-text flex items-center gap-3">
-                Menus Prévus
-              </h3>
-              <div className="flex gap-2">
-                <button
-                  onClick={async () => {
-                    setDeploying(true)
-                    showFeedback('')
-                    try {
-                      const res = await fetch('/api/admin/cantine/deploy-scanner', { method: 'POST' })
-                      if (res.ok) {
-                        showFeedback('✅ Scanner déployé sur Discord !')
-                      } else {
-                        const err = await res.json()
-                        showFeedback(`❌ Erreur: ${err.error || 'Impossible de déployer.'}`)
-                      }
-                    } catch (e) {
-                      showFeedback('❌ Erreur lors du déploiement.')
-                    } finally {
-                      setDeploying(false)
-                    }
-                  }}
-                  disabled={deploying}
-                  className="btn bg-gray-600 hover:bg-gray-500 text-lv-text px-4 py-2 font-bold flex items-center justify-center gap-2 rounded-lg transition-colors disabled:opacity-50"
-                >
-                  Déployer Carte
-                </button>
-                <button
-                  onClick={exportPronoteCSV}
-                  disabled={menus.length === 0}
-                  className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text px-4 py-2 font-bold flex items-center justify-center gap-2 rounded-lg transition-colors border border-lv-line text-xs sm:text-sm disabled:opacity-50"
-                  title="Exporter les menus au format CSV compatible avec l'importation Pronote"
-                >
-                  <Papicon name="arrow-left-down" size={16} className="text-lv-accent" />
-                  Exporter CSV (Pronote)
-                </button>
-                <button
-                  onClick={deployMenu}
-                  disabled={deploying || menus.length === 0}
-                  className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-lv-text px-5 py-2 font-bold flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)] disabled:opacity-50 disabled:shadow-none text-xs sm:text-sm"
-                >
-                  {deploying ? <Spinner /> : <Papicon name="arrow-right-up" size={16} />}
-                  Déployer Menu
-                </button>
-              </div>
-            </div>
-
-            {menus.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center opacity-50">
-                <Papicon name="cutlery" size={48} className="mb-4" />
-                <p>Aucun menu prévu pour le moment.</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {menus.map((m: any) => {
-                  const date = new Date(m.menu_date)
-                  const dayName = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(date)
-                  return (
-                    <div key={m.id} className="p-4 bg-[var(--lv-active)] border border-lv-line rounded-xl flex items-start justify-between group hover:border-lv-line transition-colors">
-                      <div>
-                        <h4 className="font-bold text-[#FEE75C] capitalize text-lg mb-2">
-                          {dayName} {date.toLocaleDateString('fr-FR')}
-                        </h4>
-                        <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-sm text-lv-text-2">
-                          {m.starter && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Entrée</span>{m.starter}</div>}
-                          {m.main && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Plat</span>{m.main}</div>}
-                          {m.side && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Fromage</span>{m.side}</div>}
-                          {m.dessert && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Dessert</span>{m.dessert}</div>}
-                        </div>
-                      </div>
-                      <button onClick={() => deleteMenu(m.id)} className="p-2 text-lv-negative/50 hover:text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-lg transition-colors">
-                        <Papicon name="trash" size={20} />
+          ) : (
+            <ul className="grid gap-2 xl:grid-cols-2">
+              {menus.map((m: any) => {
+                const date = new Date(m.menu_date)
+                const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date)
+                const rows = [['Entrée', m.starter], ['Plat', m.main], ['Accomp.', m.side], ['Dessert', m.dessert], ['Boisson', m.drink]].filter(([, v]) => v)
+                return (
+                  <li key={m.id} className="rounded-[16px] bg-[var(--lv-active)] p-4">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="text-[15px] font-bold capitalize text-lv-text">{day}</h3>
+                      <button onClick={() => deleteMenu(m.id)} aria-label={`Supprimer le menu du ${day}`} className="-mr-2 -mt-1 flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative">
+                        <Papicon name="trash" size={16} />
                       </button>
                     </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-
+                    <dl className="grid grid-cols-[72px_1fr] gap-x-2 gap-y-1 text-[13px]">
+                      {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-lv-muted">{k}</dt><dd className="text-lv-text">{v}</dd></div>)}
+                    </dl>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   )

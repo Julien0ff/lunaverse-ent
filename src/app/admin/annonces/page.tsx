@@ -3,6 +3,13 @@
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
 import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
 import Link from 'next/link'
 import clsx from 'clsx'
 
@@ -171,275 +178,163 @@ export default function AdminAnnoncesPage() {
     }
   }
 
+  const KIND: Record<string, { label: string; tone: 'accent' | 'neutral' | 'negative' | 'warning' }> = {
+    annonce_cours: { label: 'Nouveau cours', tone: 'accent' },
+    information: { label: 'Information', tone: 'neutral' },
+    supprime: { label: 'Cours supprimé', tone: 'negative' },
+    remplace: { label: 'Cours remplacé', tone: 'warning' },
+    retard: { label: 'Professeur en retard', tone: 'warning' },
+    deplace: { label: 'Cours déplacé', tone: 'warning' },
+  }
+  const person = (p?: { username: string; nickname_rp: string }) => p?.nickname_rp || p?.username
+  const channelName = (raw: string) => discordChannels.find(c => c.id === raw.replace(/[<#>]/g, ''))?.name
+  const targetCls = formData.target_class !== 'all'
+    ? classes.find(c => c.name.trim().toLowerCase() === formData.target_class?.trim().toLowerCase())
+    : undefined
+  const iconBtn = 'flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover disabled:opacity-50'
+
   return (
-    <>
-    <div className="space-y-8 lv-rise max-w-6xl">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <div>
-          <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Annonces Classes
-          </h1>
-          <p className="text-lv-muted mt-2">Gérez les annonces et perturbations de cours (Mise à jour automatique dans le salon de la classe concernée).</p>
-        </div>
-        <button 
-          onClick={() => setShowModal(true)}
-          className="btn btn-primary"
-        >
-          <Papicon name="plus" size={20} /> Créer une annonce
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        title="Annonces"
+        subtitle="Perturbations et informations de cours, publiées dans le salon Discord de la classe."
+        actions={<button onClick={() => setShowModal(true)} className="btn btn-primary"><Papicon name="plus" size={18} /> Nouvelle annonce</button>}
+      />
 
       {loading ? (
-        <div className="flex justify-center py-20"><Spinner className="text-lv-accent" /></div>
+        <div className="space-y-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[110px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : announcements.length === 0 ? (
+        <EmptyBlock icon="newspaper" title="Aucune annonce" action={<button onClick={() => setShowModal(true)} className="btn btn-primary">Créer une annonce</button>} />
       ) : (
-        <div className="space-y-4">
-          {announcements.length > 0 ? announcements.map(ann => (
-            <div key={ann.id} className={clsx(
- "glass-card p-5 border-l-4 transition-colors",
- ann.status === 'sent' ? "border-transparent" : "border-lv-line"
- )}>
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className={clsx(
- "px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-[.06em] text-black",
- ann.status === 'sent' ? "bg-[rgba(126,224,168,.16)]" : "bg-gray-400"
- )}>
-                      {ann.status === 'sent' ? 'Publiée' : 'Brouillon'}
-                    </span>
-                    <span className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">
-                      {ann.info_status === 'annonce_cours' ? 'Nouveau cours' : 
-                       ann.info_status === 'information' ? 'Information générale' : 
-                       ann.info_status === 'supprime' ? 'Cours supprimé' : 
-                       ann.info_status === 'remplace' ? 'Cours remplacé' : 
-                       ann.info_status === 'retard' ? 'Prof. en retard' : 
-                       ann.info_status === 'deplace' ? 'Cours déplacé' : 
-                       ann.info_status}
-                    </span>
+        <ul className="space-y-2">
+          {announcements.map((ann, i) => {
+            const busy = processingId === ann.id
+            const kind = KIND[ann.info_status] ?? { label: ann.info_status, tone: 'neutral' as const }
+            return (
+              <li key={ann.id} className="lv-rise flex flex-col gap-3 rounded-[var(--lv-r-card)] bg-lv-card p-4 sm:flex-row sm:items-start md:p-5" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1.5 flex flex-wrap gap-1.5">
+                    <Badge tone={ann.status === 'sent' ? 'positive' : 'neutral'}>{ann.status === 'sent' ? 'Publiée' : 'Brouillon'}</Badge>
+                    <Badge tone={kind.tone}>{kind.label}</Badge>
                   </div>
-                  <h3 className="text-xl font-bold text-lv-text">{ann.subject} <span className="text-lv-muted text-base font-normal">({ann.target_class})</span></h3>
-                  <p className="text-sm text-lv-text-2">
-                    Professeur : <span className="font-bold text-lv-text">{ann.teacher?.nickname_rp || ann.teacher?.username || 'Aucun'}</span>
-                    {ann.info_status === 'remplace' && (
-                      <> ➔ Remplacé par : <span className="font-bold text-lv-text">{ann.replacement?.nickname_rp || ann.replacement?.username || 'Inconnu'}</span></>
-                    )}
-                    {ann.start_time && (
-                      <> | Date prévue : <span className="font-bold text-lv-text">{new Date(ann.start_time).toLocaleDateString('fr-FR')} à {new Date(ann.start_time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></>
-                    )}
+                  <h2 className="text-[16px] font-bold text-lv-text">{ann.subject} <span className="font-medium text-lv-muted">· {ann.target_class === 'all' ? 'Toutes les classes' : ann.target_class}</span></h2>
+                  <p className="mt-1 flex flex-wrap gap-x-3 text-[13px] text-lv-text-2">
+                    <span>{person(ann.teacher) || 'Aucun professeur'}{ann.info_status === 'remplace' && <> → {person(ann.replacement) || 'inconnu'}</>}</span>
+                    {ann.start_time && <span className="text-lv-muted">{new Date(ann.start_time).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
                   </p>
                   {ann.info_text && (
-                    <p className="text-sm text-lv-text-2 mt-2 border-l-2 border-lv-line pl-2">
-                      {ann.info_status === 'annonce_cours' ? (
-                        <span className="flex items-center gap-1">
-                          Salle : <span className="bg-[#5865F2]/20 text-[#5865F2] px-1.5 py-0.5 rounded-md font-medium text-xs">
-                            #{discordChannels.find(c => c.id === ann.info_text.replace(/[<#>]/g, ''))?.name || 'salon-inconnu'}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="italic">"{ann.info_text}"</span>
-                      )}
+                    <p className="mt-2 text-[14px] text-lv-text-2 [overflow-wrap:anywhere]">
+                      {ann.info_status === 'annonce_cours' ? <>Salle <strong className="text-lv-text">#{channelName(ann.info_text) || 'salon inconnu'}</strong></> : <>« {ann.info_text} »</>}
                     </p>
                   )}
                 </div>
-                
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 sm:pt-1">
                   {ann.status === 'pending' ? (
-                    <button 
-                      onClick={() => handleAction(ann.id, 'publish')} 
-                      disabled={processingId === ann.id} 
-                      className="px-4 py-2 bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text rounded-xl transition-all font-bold text-xs flex items-center gap-1.5 shadow-md shadow-discord-blurple/20"
-                      title="Publier sur Discord"
-                    >
-                      {processingId === ann.id ? <Spinner /> : <Papicon name="arrow-right-up" size={14} />}
-                      <span>Publier</span>
+                    <button onClick={() => handleAction(ann.id, 'publish')} disabled={busy} className="btn btn-primary disabled:opacity-50">
+                      {busy ? <Spinner /> : <Papicon name="arrow-right-up" size={16} />} Publier
                     </button>
                   ) : (
                     <>
-                      <button 
-                        onClick={() => handleAction(ann.id, 'publish')} 
-                        disabled={processingId === ann.id} 
-                        className="px-3 py-2 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] text-lv-accent rounded-xl transition-colors font-bold text-xs flex items-center gap-1" 
-                        title="Actualiser et synchroniser sur Discord"
-                      >
-                        {processingId === ann.id ? <Spinner /> : <Papicon name="arrow-right-up" size={14} />}
-                        <span>Sync</span>
+                      <button onClick={() => handleAction(ann.id, 'publish')} disabled={busy} className="lv-chip disabled:opacity-50" title="Republier pour mettre à jour le message Discord">
+                        {busy ? <Spinner /> : 'Actualiser'}
                       </button>
-                      <button 
-                        onClick={() => handleAction(ann.id, 'unpublish')} 
-                        disabled={processingId === ann.id} 
-                        className="p-2.5 bg-[rgba(254,231,92,.1)] hover:bg-[rgba(254,231,92,.1)] text-[#FEE75C] rounded-xl transition-colors" 
-                        title="Retirer de l'affichage (Passer en brouillon)"
-                      >
-                        {processingId === ann.id ? <Spinner /> : <Papicon name="cross" size={16} />}
+                      <button onClick={() => handleAction(ann.id, 'unpublish')} disabled={busy} aria-label="Retirer de Discord (repasser en brouillon)" title="Retirer de Discord" className={clsx(iconBtn, 'hover:text-lv-text')}>
+                        <Papicon name="archive" size={16} />
                       </button>
                     </>
                   )}
-                  <button onClick={() => handleAction(ann.id, 'delete')} disabled={processingId === ann.id} className="p-2.5 bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] text-lv-negative rounded-xl transition-colors" title="Supprimer">
-                    {processingId === ann.id ? <Spinner /> : <Papicon name="trash" size={16} />}
+                  <button onClick={() => handleAction(ann.id, 'delete')} disabled={busy} aria-label="Supprimer l’annonce" title="Supprimer" className={clsx(iconBtn, 'hover:text-lv-negative')}>
+                    <Papicon name="trash" size={16} />
                   </button>
                 </div>
-              </div>
-            </div>
-          )) : (
-            <div className="p-12 text-center glass-card">
-              <p className="text-lv-muted font-medium">Aucune annonce trouvée.</p>
-            </div>
-          )}
-        </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
-    </div>
 
-      {/* Modal Creation */}
-      {showModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md lv-rise">
-          <div className="bg-lv-card border border-lv-line rounded-[18px] w-full max-w-xl overflow-hidden relative flex flex-col max-h-[90vh] lv-rise">
-            
-            {/* Header */}
-            <div className="p-6 border-b border-lv-line flex items-center justify-between shrink-0 bg-[var(--lv-active)]">
-              <div>
-                <h3 className="text-xl font-bold text-lv-text">Créer une Annonce</h3>
-                <p className="text-sm text-lv-muted mt-1">Diffusez une annonce ciblée par classe ou générale.</p>
-              </div>
-              <button onClick={() => setShowModal(false)} className="p-2 bg-lv-bg/60 hover:bg-lv-bg/60 rounded-xl text-lv-muted hover:text-lv-text transition-colors">
-                <Papicon name="cross" size={20} />
-              </button>
-            </div>
-            
-            {/* Body */}
-            <div className="p-6 overflow-y-auto custom-scrollbar bg-lv-bg/60">
-              <form id="annonce-form" onSubmit={(e) => handleSave(e, false)} className="space-y-6">
-                <div className="grid grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Classe ciblée</label>
-                    <select value={formData.target_class} onChange={e => setFormData({...formData, target_class: e.target.value})} className="lv-input w-full bg-[var(--lv-active)] border-lv-line" required>
-                      <option value="all">Toutes les classes (Général)</option>
-                      {classes.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Type de perturbation</label>
-                    <select value={formData.info_status} onChange={e => {
-                      const newStatus = e.target.value
-                      setFormData({...formData, info_status: newStatus, info_text: newStatus === 'annonce_cours' ? '' : formData.info_text})
-                    }} className="lv-input w-full bg-[var(--lv-active)] border-lv-line" required>
-                      <option value="information">Information générale</option>
-                      <option value="annonce_cours">Nouveau cours</option>
-                      <option value="supprime">Cours supprimé</option>
-                      <option value="remplace">Cours remplacé</option>
-                      <option value="retard">Professeur en retard</option>
-                      <option value="deplace">Cours déplacé</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Class Discord channel preview or warning */}
-                {formData.target_class !== 'all' && (() => {
-                  const targetCls = classes.find(c => c.name.trim().toLowerCase() === formData.target_class?.trim().toLowerCase())
-                  if (!targetCls || !targetCls.channelId || !targetCls.channelId.trim()) {
-                    return (
-                      <div className="p-3 rounded-xl bg-[rgba(254,231,92,.1)] border border-transparent text-[#FEE75C] text-xs flex items-center gap-2">
-                        <Papicon name="alert-circle" size={16} className="shrink-0" />
-                        <span>⚠️ Cette classe n'a pas encore de salon Discord configuré. Rendez-vous dans <Link href="/admin/classes" className="underline font-bold">Gestion des Classes</Link> pour configurer son salon.</span>
-                      </div>
-                    )
-                  }
-                  const channelObj = discordChannels.find(ch => ch.id === targetCls.channelId.replace(/[<#>]/g, ''))
-                  return (
-                    <div className="p-2.5 rounded-xl bg-[var(--lv-active)] border border-lv-line text-lv-accent text-xs flex items-center gap-2">
-                      <Papicon name="check" size={16} className="shrink-0" />
-                      <span>Salon Discord cible : <strong>#{channelObj?.name || targetCls.channelId}</strong></span>
-                    </div>
-                  )
-                })()}
-
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Matière / Sujet</label>
-                  <select value={formData.subject} onChange={e => setFormData({...formData, subject: e.target.value})} className="lv-input w-full bg-[var(--lv-active)] border-lv-line" required>
-                    {subjects.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Professeur concerné</label>
-                    <select value={formData.teacher_id} onChange={e => setFormData({...formData, teacher_id: e.target.value})} className="lv-input w-full bg-[var(--lv-active)] border-lv-line">
-                      <option value="">-- Aucun --</option>
-                      {users.map(u => <option key={u.id} value={u.id}>{u.nickname_rp || u.username}</option>)}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Date et Heure</label>
-                    <input 
-                      type="datetime-local" 
-                      value={formData.start_time ? new Date(new Date(formData.start_time).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
-                      onChange={e => setFormData({...formData, start_time: e.target.value ? new Date(e.target.value).toISOString() : undefined})}
-                      className="lv-input w-full bg-[var(--lv-active)] border-lv-line"
-                    />
-                  </div>
-                </div>
-
-                {formData.info_status === 'remplace' && (
-                  <div className="space-y-2 p-4 bg-[var(--lv-active)] border border-lv-line rounded-xl">
-                    <label className="text-xs font-bold text-lv-accent uppercase tracking-[.06em] block">Professeur remplaçant</label>
-                    <select value={formData.replacement_teacher_id} onChange={e => setFormData({...formData, replacement_teacher_id: e.target.value})} className="lv-input w-full bg-lv-bg/60 border-lv-line">
-                      <option value="">-- Aucun --</option>
-                      {users.map(u => <option key={u.id} value={u.id}>{u.nickname_rp || u.username}</option>)}
-                    </select>
-                  </div>
-                )}
-
-                {formData.info_status === 'annonce_cours' ? (
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salle de cours</label>
-                    <select 
-                      value={formData.info_text?.replace(/[<#>]/g, '') || ''} 
-                      onChange={e => setFormData({...formData, info_text: `<#${e.target.value}>`})} 
-                      className="lv-input w-full bg-[var(--lv-active)] border-lv-line" 
-                      required
-                    >
-                      <option value="">-- Sélectionnez une salle --</option>
-                      {discordChannels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Informations supplémentaires</label>
-                    <textarea 
-                      value={formData.info_text} 
-                      onChange={e => setFormData({...formData, info_text: e.target.value})} 
-                      className="lv-input w-full bg-[var(--lv-active)] border-lv-line resize-none h-24" 
-                      placeholder="Précisez le motif, la salle, etc."
-                    />
-                  </div>
-                )}
-              </form>
-            </div>
-            
-            {/* Footer */}
-            <div className="p-6 border-t border-lv-line bg-[var(--lv-active)] shrink-0 flex flex-wrap justify-end gap-3">
-              <button type="button" onClick={() => setShowModal(false)} className="px-5 py-2.5 rounded-xl font-bold text-lv-muted hover:text-lv-text hover:bg-[var(--lv-active)] transition-colors text-sm">
-                Annuler
-              </button>
-              <button 
-                type="button" 
-                onClick={(e) => handleSave(e, false)} 
-                disabled={saving} 
-                className="px-5 py-2.5 rounded-xl font-bold bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text transition-colors disabled:opacity-50 flex items-center gap-2 text-sm border border-lv-line"
-              >
-                {saving ? <Spinner /> : <><Papicon name="check" size={16} /> Enregistrer brouillon</>}
-              </button>
-              <button 
-                type="button" 
-                onClick={(e) => handleSave(e, true)} 
-                disabled={saving} 
-                className="px-5 py-2.5 rounded-xl font-bold bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text transition-colors disabled:opacity-50 flex items-center gap-2 text-sm"
-              >
-                {saving ? <Spinner /> : <><Papicon name="arrow-right-up" size={16} /> Publier sur Discord</>}
-              </button>
-            </div>
+      <Modal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title="Nouvelle annonce"
+        size="lg"
+        footer={<>
+          <button type="button" onClick={() => setShowModal(false)} className="btn btn-ghost">Annuler</button>
+          <button type="button" onClick={e => handleSave(e, false)} disabled={saving} className="btn btn-ghost disabled:opacity-50">{saving ? <Spinner /> : 'Enregistrer en brouillon'}</button>
+          <button type="button" onClick={e => handleSave(e, true)} disabled={saving} className="btn btn-primary disabled:opacity-50">{saving ? <Spinner /> : 'Publier sur Discord'}</button>
+        </>}
+      >
+        <form id="annonce-form" onSubmit={e => handleSave(e, false)} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="an-class" label="Classe">
+              <select id="an-class" value={formData.target_class} onChange={e => setFormData({ ...formData, target_class: e.target.value })} required className="lv-input">
+                <option value="all">Toutes les classes</option>
+                {classes.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+              </select>
+            </Field>
+            <Field id="an-kind" label="Type">
+              <select id="an-kind" value={formData.info_status} onChange={e => {
+                const newStatus = e.target.value
+                setFormData({ ...formData, info_status: newStatus, info_text: newStatus === 'annonce_cours' ? '' : formData.info_text })
+              }} required className="lv-input">
+                <option value="information">Information générale</option>
+                <option value="annonce_cours">Nouveau cours</option>
+                <option value="supprime">Cours supprimé</option>
+                <option value="remplace">Cours remplacé</option>
+                <option value="retard">Professeur en retard</option>
+                <option value="deplace">Cours déplacé</option>
+              </select>
+            </Field>
           </div>
-        </div>
-      )}
-    </>
+
+          {formData.target_class !== 'all' && (
+            !targetCls || !targetCls.channelId || !targetCls.channelId.trim() ? (
+              <Notice tone="warning">Cette classe n’a pas encore de salon Discord. Ajoutez-le dans <Link href="/admin/classes" className="underline">Classes</Link>.</Notice>
+            ) : (
+              <Notice tone="info">Publié dans <strong className="text-lv-text">#{channelName(targetCls.channelId) || targetCls.channelId}</strong></Notice>
+            )
+          )}
+
+          <Field id="an-subject" label="Matière">
+            <select id="an-subject" value={formData.subject} onChange={e => setFormData({ ...formData, subject: e.target.value })} required className="lv-input">
+              {subjects.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="an-teacher" label="Professeur">
+              <select id="an-teacher" value={formData.teacher_id} onChange={e => setFormData({ ...formData, teacher_id: e.target.value })} className="lv-input">
+                <option value="">Aucun</option>
+                {users.map(u => <option key={u.id} value={u.id}>{u.nickname_rp || u.username}</option>)}
+              </select>
+            </Field>
+            <Field id="an-when" label="Date et heure">
+              <input id="an-when" type="datetime-local" className="lv-input"
+                value={formData.start_time ? new Date(new Date(formData.start_time).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''}
+                onChange={e => setFormData({ ...formData, start_time: e.target.value ? new Date(e.target.value).toISOString() : undefined })} />
+            </Field>
+          </div>
+          {formData.info_status === 'remplace' && (
+            <Field id="an-repl" label="Professeur remplaçant">
+              <select id="an-repl" value={formData.replacement_teacher_id} onChange={e => setFormData({ ...formData, replacement_teacher_id: e.target.value })} className="lv-input">
+                <option value="">Aucun</option>
+                {users.map(u => <option key={u.id} value={u.id}>{u.nickname_rp || u.username}</option>)}
+              </select>
+            </Field>
+          )}
+          {formData.info_status === 'annonce_cours' ? (
+            <Field id="an-room" label="Salle de cours">
+              <select id="an-room" value={formData.info_text?.replace(/[<#>]/g, '') || ''} onChange={e => setFormData({ ...formData, info_text: `<#${e.target.value}>` })} required className="lv-input">
+                <option value="">Choisir un salon</option>
+                {discordChannels.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Field>
+          ) : (
+            <Field id="an-text" label="Précisions">
+              <textarea id="an-text" value={formData.info_text} onChange={e => setFormData({ ...formData, info_text: e.target.value })} placeholder="Motif, salle, consignes…" className="lv-input min-h-[90px]" />
+            </Field>
+          )}
+        </form>
+      </Modal>
+    </div>
   )
 }
