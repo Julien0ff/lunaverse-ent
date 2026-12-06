@@ -43,7 +43,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
         ref={panel}
         tabIndex={-1}
         className={clsx(
-          'lv-sheet relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[24px] bg-lv-panel outline-none md:rounded-[var(--lv-r-panel)]',
+          'lv-sheet relative flex max-h-[calc(92dvh-var(--lv-safe-top))] w-full flex-col overflow-hidden rounded-t-[24px] bg-lv-panel outline-none md:rounded-[var(--lv-r-panel)]',
           { sm: 'md:max-w-md', md: 'md:max-w-xl', lg: 'md:max-w-3xl', xl: 'md:max-w-5xl' }[size],
         )}
       >
@@ -53,7 +53,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
             <Papicon name="cross" size={20} />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-5 md:px-6">{children}</div>
+        <div className={clsx('flex-1 overflow-y-auto px-5 py-5 md:px-6', !footer && 'pb-[calc(20px+env(safe-area-inset-bottom,0px))] md:pb-5')}>{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-3 border-t border-lv-line px-5 py-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] md:px-6 md:pb-4">{footer}</div>}
       </div>
     </div>,

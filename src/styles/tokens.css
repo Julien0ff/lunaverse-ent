@@ -24,8 +24,10 @@
   --lv-base: 220ms;
   --lv-ease: cubic-bezier(.2, .8, .2, 1);
 
-  /* Mobile tab bar: 82 px including the bottom safe area. */
-  --lv-tabbar: max(82px, calc(66px + env(safe-area-inset-bottom, 0px)));
+  /* Mobile tab bar: 60 px of tabs + the home-indicator area (at least 8 px). */
+  --lv-safe-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  --lv-safe-top: env(safe-area-inset-top, 0px);
+  --lv-tabbar: calc(60px + var(--lv-safe-bottom));
 }
 
 @media (prefers-reduced-motion: reduce) {

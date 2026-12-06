@@ -149,13 +149,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
                 <main
                     className={clsx(
-                        "md:ml-[240px] md:p-3 min-w-0 overflow-x-clip",
+                        "md:ml-[240px] md:p-3 min-w-0 overflow-x-clip pt-[var(--lv-safe-top)]",
                         isMessages ? "h-[calc(100dvh-var(--lv-tabbar))] md:h-screen" : "min-h-[100dvh] pb-[var(--lv-tabbar)] md:pb-3"
                     )}
                 >
                     <div className={clsx(
                         "relative bg-lv-panel md:rounded-[var(--lv-r-panel)] min-w-0",
-                        isMessages ? "h-full overflow-hidden" : "min-h-[calc(100dvh-var(--lv-tabbar))] md:min-h-[calc(100dvh-24px)]",
+                        isMessages ? "h-full overflow-hidden" : "min-h-[calc(100dvh-var(--lv-tabbar)-var(--lv-safe-top))] md:min-h-[calc(100dvh-24px)]",
                         isMessages ? "" : "px-4 pt-16 pb-8 md:px-10 md:py-9"
                     )}>
                         {/* Mobile: the bell sits at the top-right of the page panel (no header bar). */}

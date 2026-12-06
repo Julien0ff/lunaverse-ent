@@ -270,7 +270,7 @@ export default function ShopPage() {
     <div className={clsx(activeTab === 'shop' && !cartEmpty && 'pb-20 lg:pb-0')}>
       {toast && (
         <div role="status" className={clsx(
-          'lv-sheet fixed left-1/2 top-4 z-[3000] flex -translate-x-1/2 items-center gap-2 rounded-[14px] bg-lv-card px-4 py-3 text-[14px] font-semibold shadow-2xl',
+          'lv-sheet fixed left-1/2 top-[calc(16px+var(--lv-safe-top))] z-[3000] flex -translate-x-1/2 items-center gap-2 rounded-[14px] bg-lv-card px-4 py-3 text-[14px] font-semibold shadow-2xl',
           toast.type === 'success' ? 'text-lv-positive' : 'text-lv-negative'
         )}>
           <Papicon name={toast.type === 'success' ? 'check' : 'alert-triangle'} size={18} /> {toast.text}

@@ -30,7 +30,7 @@ export default function NotificationToast({ senderName, message, avatarUrl, onCl
 
   return (
     <div className={clsx(
- "fixed top-4 right-4 z-[9999] w-80 bg-lv-card border border-lv-line rounded-[18px] transition-all duration-500 transform",
+ "fixed top-[calc(16px+var(--lv-safe-top))] right-4 left-4 sm:left-auto z-[9999] sm:w-80 bg-lv-card border border-lv-line rounded-[18px] transition-all duration-500 transform",
  visible ? "translate-x-0 opacity-100" : "translate-x-full opacity-0"
  )}>
       <div className="p-4 flex gap-3">

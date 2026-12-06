@@ -415,6 +415,10 @@ a {
   background: var(--lv-card-hover);
 }
 
+@media (max-width: 767px) {
+  .glass-input, .lv-input { font-size: 16px; }
+}
+
 select.lv-input option {
   background-color: var(--lv-card);
 }

@@ -58,7 +58,7 @@ export default function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number
       {open && (
         <div className="md:hidden fixed inset-0 z-[110]" role="dialog" aria-modal="true" aria-label="Plus">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
-          <div className="lv-sheet absolute left-0 right-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-[24px] bg-lv-panel border-t border-lv-line px-3 pt-3 pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
+          <div className="lv-sheet absolute left-0 right-0 bottom-[var(--lv-tabbar)] max-h-[calc(100dvh-var(--lv-tabbar)-var(--lv-safe-top)-24px)] overflow-y-auto overscroll-contain rounded-t-[24px] bg-lv-panel border-t border-lv-line px-3 pt-3 pb-4">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-lv-line" />
             {MORE.map(item => (
               <NavLink key={item.href} item={item} pathname={pathname} onNavigate={() => setOpen(false)} />
@@ -86,36 +86,42 @@ export default function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number
 
       <nav
         aria-label="Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-[100] flex items-start justify-around bg-lv-panel border-t border-lv-line px-1 pt-1.5"
-        style={{ height: 'var(--lv-tabbar)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        className="md:hidden fixed inset-x-0 bottom-0 z-[120] border-t border-lv-line bg-[rgba(20,20,27,.92)] backdrop-blur-xl backdrop-saturate-150"
+        style={{ paddingBottom: 'var(--lv-safe-bottom)' }}
       >
-        {MOBILE_TABS.map(tab => {
-          const active = !open && isActive(pathname, tab.href)
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              aria-current={active ? 'page' : undefined}
-              className={clsx('lv-press relative flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold', active ? 'text-white' : 'text-lv-muted')}
-            >
-              <Papicon name={tab.icon} size={22} className={active ? 'text-lv-accent' : undefined} />
-              {tab.label}
-              {tab.href === '/messages' && unreadCount > 0 && (
-                <span className="absolute top-1 left-1/2 ml-2 min-w-[16px] h-4 px-1 rounded-full bg-[var(--lv-accent)] text-white text-[10px] font-bold flex items-center justify-center">
-                  {unreadCount > 9 ? '9+' : unreadCount}
+        <div className="flex h-[60px] items-stretch justify-around px-1">
+          {MOBILE_TABS.map(tab => {
+            const active = !open && isActive(pathname, tab.href)
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                aria-current={active ? 'page' : undefined}
+                className={clsx('lv-press relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold', active ? 'text-lv-text' : 'text-lv-muted')}
+              >
+                <span className={clsx('relative flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200', active && 'bg-[rgba(51,70,255,.22)]')}>
+                  <Papicon name={tab.icon} size={22} className={active ? 'text-[#8f9bff]' : undefined} />
+                  {tab.href === '/messages' && unreadCount > 0 && (
+                    <span className="absolute -top-0.5 right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[var(--lv-panel)] bg-[var(--lv-accent)] px-1 text-[10px] font-bold text-white">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </span>
-              )}
-            </Link>
-          )
-        })}
-        <button
-          onClick={() => setOpen(o => !o)}
-          aria-expanded={open}
-          className={clsx('lv-press flex-1 min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold', open || moreActive ? 'text-white' : 'text-lv-muted')}
-        >
-          <Papicon name={open ? 'cross' : 'menu'} size={22} className={open || moreActive ? 'text-lv-accent' : undefined} />
-          Plus
-        </button>
+                {tab.label}
+              </Link>
+            )
+          })}
+          <button
+            onClick={() => setOpen(o => !o)}
+            aria-expanded={open}
+            className={clsx('lv-press flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold', open || moreActive ? 'text-lv-text' : 'text-lv-muted')}
+          >
+            <span className={clsx('flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200', (open || moreActive) && 'bg-[rgba(51,70,255,.22)]')}>
+              <Papicon name={open ? 'cross' : 'menu'} size={22} className={open || moreActive ? 'text-[#8f9bff]' : undefined} />
+            </span>
+            Plus
+          </button>
+        </div>
       </nav>
     </>
   )
