@@ -4,10 +4,9 @@ import { usePathname, useRouter } from 'next/navigation'
 import clsx from 'clsx'
 import Sidebar from '@/components/Sidebar'
 import NotificationCenter from '@/components/NotificationCenter'
+import MobileTabBar from '@/components/MobileTabBar'
 import LoadingScreen from '@/components/LoadingScreen'
-import Image from 'next/image'
 import { useAuth } from '@/context/AuthContext'
-import { useLanguage } from '@/context/LanguageContext'
 import { useEffect, useState, useCallback } from 'react'
 import NotificationToast from '@/components/NotificationToast'
 import OnboardingTutorial from '@/components/OnboardingTutorial'
@@ -20,9 +19,30 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const router = useRouter()
     const isPublic = PUBLIC_PATHS.includes(pathname)
     const { profile, roles, loading, ready } = useAuth()
-    const { t } = useLanguage()
     const [notif, setNotif] = useState<{ senderName: string; message: string; avatarUrl?: string } | null>(null)
     const [showOnboarding, setShowOnboarding] = useState(false)
+    const [unreadCount, setUnreadCount] = useState(0)
+
+    // Unread messages badge (sidebar + mobile tab bar), polled every 30 s.
+    useEffect(() => {
+        if (isPublic || !profile?.id) return
+        const checkUnread = async () => {
+            try {
+                const res = await fetch('/api/messages/unread')
+                if (!res.ok) {
+                    console.error('[Unread API Error]', await res.text())
+                } else {
+                    const data = await res.json()
+                    setUnreadCount(data.count || 0)
+                }
+            } catch (e) {
+                console.error('[Unread Fetch Error]', e)
+            }
+        }
+        checkUnread()
+        const int = setInterval(checkUnread, 30000)
+        return () => clearInterval(int)
+    }, [isPublic, profile?.id])
 
     // Show onboarding when profile has first_connection = true
     useEffect(() => {
@@ -108,6 +128,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         }
     }, [profile?.id, pathname])
 
+    const isMessages = pathname === '/messages'
+    const isBleed = ['/impots', '/casino'].some(p => pathname.startsWith(p))
+
     // Show loading screen until auth is fully ready
     if (isPublic || loading || !ready) {
         return (
@@ -121,40 +144,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return (
         <>
             <LoadingScreen />
-            {/* Layout : sidebar fixe + contenu scrollable */}
-            <div className="flex min-h-screen relative" style={{ background: 'var(--discord-dark)' }}>
-                <Sidebar />
-                
-                {/* Mobile Top Header */}
-                <header className="md:hidden fixed top-0 left-0 right-0 h-16 border-b border-white/10 z-[80] flex items-center justify-between px-5 shadow-lg"
-                        style={{ background: 'rgba(10, 10, 12, 0.6)', backdropFilter: 'blur(32px)', WebkitBackdropFilter: 'blur(32px)' }}>
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 flex items-center justify-center flex-shrink-0 rounded-[14px] overflow-hidden">
-                            <Image src="/logo.png" alt="Logo" width={40} height={40} className="w-full h-full object-cover rounded-[14px]" />
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="font-black text-white text-sm tracking-tight leading-none">LunaVerse</span>
-                            <span className="text-[10px] font-bold text-discord-muted uppercase tracking-widest mt-0.5">{t('appshell.school')}</span>
-                        </div>
-                    </div>
-                    <NotificationCenter />
-                </header>
+            {/* Layout: fixed sidebar on desktop, page panel, tab bar on mobile */}
+            <div className="min-h-screen bg-lv-bg">
+                <Sidebar unreadCount={unreadCount} />
 
-                {/* Main content — offset by sidebar width on desktop. Bottom padding on mobile for navbar. */}
                 <main
                     className={clsx(
-                        "flex-1 min-w-0 md:ml-[280px] pt-16 md:pt-0 overflow-x-hidden",
-                        pathname === '/messages' ? "h-[calc(100dvh-68px)] md:h-screen" : "min-h-[100dvh] pb-[68px] md:pb-0 overflow-y-auto"
+                        "md:ml-[240px] md:p-3 min-w-0 overflow-x-hidden",
+                        isMessages ? "h-[calc(100dvh-var(--lv-tabbar))] md:h-screen" : "min-h-[100dvh] pb-[var(--lv-tabbar)] md:pb-3"
                     )}
                 >
                     <div className={clsx(
-                        pathname === '/messages' ? "w-full h-full" : 
-                        ['/impots', '/casino'].some(p => pathname.startsWith(p)) ? "w-full max-w-7xl mx-auto px-0 sm:px-4 md:px-8 py-0 md:py-8" : 
-                        "max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8"
+                        "relative bg-lv-panel md:rounded-[var(--lv-r-panel)] min-w-0",
+                        isMessages ? "h-full overflow-hidden" : "min-h-[calc(100dvh-var(--lv-tabbar))] md:min-h-[calc(100dvh-24px)]",
+                        isMessages ? "" : isBleed ? "px-0 sm:px-4 md:px-10 py-0 md:py-9" : "px-4 pt-6 pb-8 md:px-10 md:py-9"
                     )}>
-                        {children}
+                        {/* Mobile: the bell sits at the top-right of the page panel (no header bar). */}
+                        {!isMessages && (
+                            <div className="md:hidden absolute top-3 right-3 z-[80]">
+                                <NotificationCenter />
+                            </div>
+                        )}
+                        <div className={clsx(isMessages ? "w-full h-full" : "max-w-6xl mx-auto")}>
+                            {children}
+                        </div>
                     </div>
                 </main>
+
+                <MobileTabBar unreadCount={unreadCount} />
                 {notif && (
                   <NotificationToast 
                     {...notif} 

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Bell, X, Trash2, Check, ExternalLink, Inbox } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
 import { useNotifications } from '@/context/NotificationContext'
 import { useLanguage } from '@/context/LanguageContext'
 import clsx from 'clsx'
@@ -21,11 +21,12 @@ export default function NotificationCenter() {
     <div className="relative">
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 rounded-xl bg-white/5 border border-white/10 text-discord-muted hover:text-white hover:bg-white/10 transition-all group"
+        aria-label="Notifications"
+        className="lv-press relative w-11 h-11 flex items-center justify-center rounded-[14px] bg-lv-card text-lv-text-2 hover:text-lv-text hover:bg-lv-card-hover"
       >
-        <Bell className={clsx("w-5 h-5", unreadCount > 0 && "animate-pulse")} />
+        <Papicon name="bell" size={20} />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-discord-error text-white text-[10px] font-black flex items-center justify-center rounded-full ring-2 ring-[#1e1f22]">
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-discord-error text-white text-[10px] font-black flex items-center justify-center rounded-full ring-2 ring-[var(--lv-bg)]">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -41,10 +42,10 @@ export default function NotificationCenter() {
             <div className="relative w-full max-w-2xl h-[90vh] md:h-[80vh] overflow-hidden glass-card rounded-[2.5rem] !p-0 shadow-[0_0_100px_rgba(0,0,0,0.5)] z-[1000] flex flex-col border border-white/10">
               <div className="p-8 border-b border-white/10 flex items-center justify-between bg-white/5">
                 <h3 className="text-2xl font-black text-white flex items-center gap-4">
-                  <Bell className="w-8 h-8 text-discord-blurple" /> {t('nav.notifications_center') || 'Centre de Notifications'}
+                  <Papicon name="bell" size={32} className="text-lv-accent" /> {t('nav.notifications_center') || 'Centre de Notifications'}
                 </h3>
                 <button onClick={() => setIsOpen(false)} className="w-12 h-12 flex items-center justify-center rounded-2xl bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white transition-all">
-                  <X size={24} />
+                  <Papicon name="cross" size={24} />
                 </button>
               </div>
 
@@ -52,7 +53,7 @@ export default function NotificationCenter() {
                 {notifications.length === 0 ? (
                   <div className="p-12 text-center flex flex-col items-center gap-3">
                     <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center text-discord-muted">
-                      <Inbox size={24} />
+                      <Papicon name="bell" size={24} />
                     </div>
                     <p className="text-sm font-bold text-discord-muted">Aucune notification</p>
                   </div>
@@ -84,7 +85,7 @@ export default function NotificationCenter() {
                                 onClick={() => window.location.href = notif.link!}
                                 className="mt-2 flex items-center gap-1.5 text-[10px] font-bold text-discord-blurple hover:underline"
                               >
-                                <ExternalLink size={10} /> Voir les détails
+                                <Papicon name="external-link" size={12} /> Voir les détails
                               </button>
                             )}
                           </div>
@@ -97,7 +98,7 @@ export default function NotificationCenter() {
                               className="p-1.5 rounded-lg bg-white/5 text-discord-success hover:bg-discord-success/20 transition-all"
                               title="Marquer comme lu"
                             >
-                              <Check size={12} />
+                              <Papicon name="check" size={12} />
                             </button>
                           )}
                           <button 
@@ -105,7 +106,7 @@ export default function NotificationCenter() {
                             className="p-1.5 rounded-lg bg-white/5 text-discord-error hover:bg-discord-error/20 transition-all"
                             title="Supprimer"
                           >
-                            <Trash2 size={12} />
+                            <Papicon name="cross" size={12} />
                           </button>
                         </div>
                       </div>
