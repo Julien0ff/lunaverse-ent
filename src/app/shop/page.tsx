@@ -1,13 +1,16 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { createPortal } from 'react-dom'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
-import {
-  ShoppingCart, Search, Plus, Minus, Trash2,
-  CheckCircle, AlertCircle, X, ShoppingBag, Tag, Lightbulb, Send, Check
-} from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
+import { Modal } from '@/components/ui/Modal'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
+import { formatEuros } from '@/lib/format'
 import clsx from 'clsx'
 
 interface ShopItem {
@@ -101,7 +104,6 @@ export default function ShopPage() {
       if (existing) return prev.map(c => c.id === item.id ? { ...c, quantity: c.quantity + 1 } : c)
       return [...prev, { ...item, quantity: 1 }]
     })
-    setCartOpen(true)
   }
 
   const removeFromCart = (id: string) => setCart(prev => prev.filter(c => c.id !== id))
@@ -209,595 +211,233 @@ export default function ShopPage() {
     .filter(i => activeCategory === 'all' || i.category === activeCategory)
     .filter(i => !search || i.name.toLowerCase().includes(search.toLowerCase()) || i.description?.toLowerCase().includes(search.toLowerCase()))
 
-  return (
-    <div className="page-container">
+  const balance = profile?.balance ?? 0
+  const categoryLabel = (cat: string) => t('shop_page.categories.' + cat) || CATEGORY_LABELS[cat] || cat
+  const inCart = (id: string) => cart.find(c => c.id === id)?.quantity ?? 0
 
-      {/* ── Portals : montés dans document.body, hors de tout ancêtre transform ── */}
-      {typeof document !== 'undefined' && (
-        <>
-          {/* Toast */}
-          {toast && createPortal(
-            <div
-              className={clsx(
-                'fixed top-6 right-6 z-[9999] flex items-center gap-3 px-5 py-4 rounded-2xl text-sm font-bold shadow-2xl border animate-scaleIn',
-                toast.type === 'success'
-                  ? 'bg-discord-success/15 text-discord-success border-discord-success/25'
-                  : 'bg-discord-error/15 text-discord-error border-discord-error/25'
-              )}
-            >
-              {toast.type === 'success' ? <CheckCircle className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-              {toast.text}
-              <button onClick={() => setToast(null)} className="ml-2 opacity-60 hover:opacity-100 transition-opacity">
-                <X className="w-4 h-4" />
-              </button>
-            </div>,
-            document.body
-          )}
-
-          {/* Cart sidebar overlay */}
-          {cartOpen && createPortal(
-            <div className="fixed inset-0 z-[500] flex">
-              {/* Backdrop */}
-              <div className="flex-1 bg-black/60 backdrop-blur-sm" onClick={() => setCartOpen(false)} />
-              {/* Panel */}
-              <div className="w-full max-w-sm bg-discord-darker border-l border-white/8 flex flex-col shadow-2xl animate-slideInRight">
-
-                {/* Cart header */}
-                <div className="flex items-center justify-between p-6 border-b border-white/8">
-                  <div className="flex items-center gap-3">
-                    <ShoppingCart className="w-6 h-6 text-discord-blurple" />
-                    <h2 className="text-xl font-black text-white">{t('shop_page.cart')}</h2>
-                    {cartCount > 0 && (
-                      <span className="px-2 py-0.5 bg-discord-blurple rounded-full text-xs font-black text-white">
-                        {cartCount}
-                      </span>
-                    )}
-                  </div>
-                  <button onClick={() => setCartOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 transition-colors">
-                    <X className="w-4 h-4 text-discord-muted" />
-                  </button>
-                </div>
-
-                {/* Cart items */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                  {cartEmpty ? (
-                    <div className="flex flex-col items-center justify-center h-full gap-4 py-16">
-                      <span className="text-6xl">🛒</span>
-                      <p className="text-discord-muted font-bold text-center">{t('shop_page.cart_empty')}<br />{t('shop_page.cart_empty_sub')}</p>
-                    </div>
-                  ) : (
-                    cart.map(item => (
-                      <div key={item.id} className="flex items-center gap-3 p-3 bg-white/4 rounded-2xl border border-white/6 group">
-                        <span className="text-2xl w-10 h-10 flex items-center justify-center bg-white/5 rounded-xl flex-shrink-0">
-                          {getEmoji(item)}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold text-white text-sm truncate">{item.name}</p>
-                          <p className="text-discord-success text-xs font-black">{(item.price * item.quantity).toFixed(0)} €</p>
-                        </div>
-                        {/* Quantity controls */}
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <button
-                            onClick={() => updateQty(item.id, -1)}
-                            className="w-7 h-7 rounded-lg bg-white/8 hover:bg-white/15 flex items-center justify-center transition-colors"
-                          >
-                            <Minus className="w-3 h-3 text-discord-muted" />
-                          </button>
-                          <span className="w-6 text-center text-sm font-black text-white">{item.quantity}</span>
-                          <button
-                            onClick={() => updateQty(item.id, 1)}
-                            className="w-7 h-7 rounded-lg bg-white/8 hover:bg-discord-blurple/30 flex items-center justify-center transition-colors"
-                          >
-                            <Plus className="w-3 h-3 text-discord-muted hover:text-white" />
-                          </button>
-                        </div>
-                        <button
-                          onClick={() => removeFromCart(item.id)}
-                          className="w-7 h-7 rounded-lg bg-discord-error/10 hover:bg-discord-error/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all flex-shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-discord-error" />
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Cart footer */}
-                {!cartEmpty && (
-                  <div className="p-5 border-t border-white/8 space-y-4">
-                    {/* Balance info */}
-                    <div className="flex justify-between items-center text-xs font-bold text-discord-muted">
-                      <span>{t('shop_page.your_balance')}</span>
-                      <span className="text-white">{(profile?.balance ?? 0).toFixed(0)} €</span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="font-black text-white">{t('shop_page.total')}</span>
-                      <span className={clsx('text-2xl font-black', canAfford ? 'text-discord-success' : 'text-discord-error')}>
-                        {cartTotal.toFixed(0)} €
-                      </span>
-                    </div>
-                    {!canAfford && (
-                      <p className="text-discord-error text-xs font-bold text-center bg-discord-error/8 py-2 rounded-xl border border-discord-error/15">
-                         {t('shop_page.insufficient').replace('{amount}', (cartTotal - (profile?.balance ?? 0)).toFixed(0))}
-                      </p>
-                    )}
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        onClick={() => { setCart([]); setCartOpen(false) }}
-                        className="btn btn-ghost py-3 text-sm"
-                      >
-                        {t('shop_page.clear')}
-                      </button>
-                      <button
-                        onClick={checkout}
-                        disabled={!canAfford || purchasing}
-                        className="btn btn-primary py-3 text-sm"
-                      >
-                        {purchasing
-                          ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                          : <><ShoppingBag className="w-4 h-4" /> {t('shop_page.order')}</>
-                        }
-                      </button>
-                    </div>
-                  </div>
-                )}
+  const cartBody = (
+    <div className="flex h-full flex-col">
+      {cartEmpty ? (
+        <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+          <Papicon name="card" size={32} className="text-lv-muted" />
+          <p className="mt-3 text-[15px] font-semibold text-lv-text">{t('shop_page.cart_empty')}</p>
+          <p className="mt-1 text-[13px] text-lv-muted">{t('shop_page.cart_empty_sub')}</p>
+        </div>
+      ) : (
+        <ul className="flex-1 space-y-1 overflow-y-auto">
+          {cart.map(c => (
+            <li key={c.id} className="flex min-h-[60px] items-center gap-3 rounded-[14px] px-2">
+              <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-[12px] bg-[var(--lv-active)] text-[20px]">{getEmoji(c)}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-semibold text-lv-text">{c.name}</p>
+                <p className="text-[13px] tabular-nums text-lv-muted">{formatEuros(c.price * c.quantity)}</p>
               </div>
-            </div>,
-            document.body
-          )}
-        </>
-      )}
-
-      {/* ── Floating Cart Button (Bottom Right) ── */}
-      {cartCount > 0 && typeof document !== 'undefined' && createPortal(
-        <button
-          onClick={() => setCartOpen(true)}
-          className="fixed bottom-8 right-8 z-[400] flex items-center justify-center w-16 h-16 bg-discord-blurple hover:bg-discord-blurple-dark text-white rounded-full shadow-[0_0_20px_rgba(88,101,242,0.4)] hover:shadow-[0_0_30px_rgba(88,101,242,0.6)] hover:scale-110 transition-all animate-bounce-subtle group"
-        >
-          <ShoppingCart className="w-7 h-7" />
-          <span className="absolute -top-1 -right-1 w-6 h-6 bg-discord-error border-2 border-discord-dark rounded-full text-xs font-black flex items-center justify-center">
-            {cartCount}
-          </span>
-        </button>,
-        document.body
-      )}
-
-      {/* ── Page Header ─────────────────────────────────────────── */}
-      <div className="animate-slideIn">
-        <div className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 className="text-4xl font-black text-white tracking-tight flex items-center gap-3">
-              <ShoppingCart className="w-10 h-10 text-discord-blurple" />
-              {t('shop_page.title')}
-            </h1>
-            <p className="text-discord-muted mt-1 font-medium">{t('shop_page.subtitle')}</p>
-          </div>
-          {/* Solde + Cart button */}
-          <div className="flex items-center gap-3">
-            <div className="px-4 py-2 bg-discord-blurple/12 border border-discord-blurple/20 rounded-xl flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-discord-success animate-pulse" />
-              <span className="text-sm font-bold text-white">{(profile?.balance ?? 0).toFixed(0)} €</span>
-            </div>
-            <button
-              onClick={() => setCartOpen(true)}
-              className="relative flex items-center gap-2 px-4 py-2.5 bg-discord-blurple hover:bg-discord-blurple-dark rounded-xl font-bold text-white text-sm transition-all shadow-lg shadow-discord-blurple/25 hover:shadow-discord-blurple/40 hover:scale-105"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              {t('shop_page.cart')}
-              {cartCount > 0 && (
-                <span className="absolute -top-2 -right-2 w-5 h-5 bg-discord-error rounded-full text-[10px] font-black flex items-center justify-center">
-                  {cartCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs + Suggestion button */}
-      <div className="flex items-center gap-3 flex-wrap animate-slideIn mt-4 overflow-x-auto no-scrollbar pb-1">
-        <div className="flex items-center gap-2 sm:gap-4 bg-white/5 p-1 rounded-2xl border border-white/10 w-full sm:w-auto">
-          <button
-            onClick={() => setActiveTab('shop')}
-            className={clsx(
-              "flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl font-black text-xs sm:text-sm transition-all whitespace-nowrap",
-              activeTab === 'shop' ? "bg-discord-blurple text-white shadow-lg" : "text-discord-muted hover:text-white hover:bg-white/5"
-            )}
-          >
-            {t('shop_page.tab_shop')}
-          </button>
-          <button
-            onClick={() => setActiveTab('inventory')}
-            className={clsx(
-              "flex-1 sm:flex-none px-4 sm:px-6 py-2.5 rounded-xl font-black text-xs sm:text-sm transition-all whitespace-nowrap",
-              activeTab === 'inventory' ? "bg-purple-500 text-white shadow-lg" : "text-discord-muted hover:text-white hover:bg-white/5"
-            )}
-          >
-            {t('shop_page.tab_inventory')}
-          </button>
-        </div>
-        <button
-          onClick={() => setSuggestOpen(true)}
-          className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-yellow-500/10 hover:bg-yellow-500/20 border border-yellow-500/30 text-yellow-400 hover:text-yellow-300 rounded-xl font-bold text-xs sm:text-sm transition-all shadow-sm"
-        >
-          <Lightbulb className="w-4 h-4" />
-          {t('shop_page.suggest_item')}
-        </button>
-      </div>
-
-
-      {/* ── Filters ─────────────────────────────────────────────── */}
-      {activeTab === 'shop' && <div className="flex flex-col sm:flex-row gap-3 animate-fadeIn mt-6">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-discord-muted" />
-          <input
-            type="text"
-            placeholder={t('shop_page.search_item')}
-            className="w-full bg-white/5 border border-white/10 rounded-2xl py-3 pl-11 pr-4 text-sm text-white focus:outline-none focus:border-discord-blurple/50 focus:bg-white/10 transition-all font-medium"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-        
-        <div className="flex gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1">
-          {categories.map(cat => (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={clsx(
-                'px-3 sm:px-4 py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-tight sm:tracking-widest transition-all whitespace-nowrap border',
-                activeCategory === cat
-                  ? 'bg-white/10 border-white/20 text-white shadow-sm'
-                  : 'bg-transparent border-white/5 text-discord-muted hover:text-white hover:border-white/10'
-              )}
-            >
-              {cat === 'all' ? t('shop_page.all') : `${CATEGORY_ICONS[cat] || '📦'} ${t('shop_page.categories.' + cat) || cat}`}
-            </button>
-          ))}
-        </div>
-      </div>}
-
-      {/* ── Cart summary bar (if items in cart) ─────────────────── */}
-      {cartCount > 0 && activeTab === 'shop' && (
-        <button
-          onClick={() => setCartOpen(true)}
-          className="w-full flex items-center justify-between px-5 py-4 mt-6 bg-discord-blurple/12 border border-discord-blurple/25 rounded-2xl hover:bg-discord-blurple/20 transition-all animate-scaleIn"
-        >
-          <div className="flex items-center gap-3">
-            <ShoppingCart className="w-5 h-5 text-discord-blurple" />
-            <span className="font-black text-white">{t('shop_page.items_in_cart').replace('{count}', cartCount.toString())}</span>
-          </div>
-          <span className="font-black text-discord-success text-lg">{cartTotal.toFixed(0)} €</span>
-        </button>
-      )}
-
-      {/* ── Skeleton loading ─────────────────────────────────────── */}
-      {loading && activeTab === 'shop' && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 mt-8">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="shop-item-card animate-pulse">
-              <div className="h-28 bg-white/5" />
-              <div className="shop-item-body space-y-2">
-                <div className="h-4 bg-white/5 rounded w-3/4" />
-                <div className="h-3 bg-white/5 rounded w-full" />
-                <div className="h-8 bg-white/5 rounded-xl mt-4" />
+              <div className="flex items-center rounded-[12px] bg-[var(--lv-active)]">
+                <button onClick={() => updateQty(c.id, -1)} aria-label={`Retirer un ${c.name}`} className="flex h-10 w-9 items-center justify-center text-lv-text-2 hover:text-lv-text"><Papicon name="minus" size={16} /></button>
+                <span className="w-6 text-center text-[14px] font-bold tabular-nums text-lv-text">{c.quantity}</span>
+                <button onClick={() => updateQty(c.id, 1)} aria-label={`Ajouter un ${c.name}`} className="flex h-10 w-9 items-center justify-center text-lv-text-2 hover:text-lv-text"><Papicon name="plus" size={16} /></button>
               </div>
-            </div>
+              <button onClick={() => removeFromCart(c.id)} aria-label={`${t('shop_page.delete_label')} ${c.name}`} className="flex h-10 w-9 items-center justify-center text-lv-muted hover:text-lv-negative"><Papicon name="trash" size={16} /></button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
-      {/* ── Empty state ──────────────────────────────────────────── */}
-      {!loading && activeTab === 'shop' && filtered.length === 0 && (
-        <div className="text-center py-20 animate-fadeIn mt-8">
-          <div className="text-6xl mb-4">🛒</div>
-          <h2 className="text-xl font-bold text-white mb-2">{t('shop_page.no_item_found')}</h2>
-          <p className="text-discord-muted">
-            {items.length === 0 ? t('shop_page.shop_empty') : t('shop_page.no_match')}
+      <div className="mt-4 space-y-3 border-t border-lv-line pt-4">
+        <div className="flex items-baseline justify-between text-[14px]">
+          <span className="text-lv-muted">{t('shop_page.your_balance')}</span>
+          <span className="tabular-nums text-lv-text-2">{formatEuros(balance)}</span>
+        </div>
+        <div className="flex items-baseline justify-between">
+          <span className="text-[15px] font-semibold text-lv-text">{t('shop_page.total')}</span>
+          <span className="text-[22px] font-extrabold tabular-nums tracking-[-.02em] text-lv-text">{formatEuros(cartTotal)}</span>
+        </div>
+        {!cartEmpty && !canAfford && (
+          <p className="rounded-[12px] bg-[rgba(255,138,138,.12)] px-3 py-2 text-[13px] font-semibold text-lv-negative">
+            {t('shop_page.insufficient').replace('{amount}', (cartTotal - balance).toFixed(0))}
           </p>
+        )}
+        <div className="flex gap-2">
+          {!cartEmpty && <button onClick={() => { setCart([]); setCartOpen(false) }} className="btn btn-ghost">{t('shop_page.clear')}</button>}
+          <button onClick={checkout} disabled={cartEmpty || !canAfford || purchasing} className="btn btn-primary flex-1 disabled:opacity-50">
+            {purchasing ? <Spinner /> : t('shop_page.pay_now')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className={clsx(activeTab === 'shop' && !cartEmpty && 'pb-20 lg:pb-0')}>
+      {toast && (
+        <div role="status" className={clsx(
+          'lv-sheet fixed left-1/2 top-4 z-[3000] flex -translate-x-1/2 items-center gap-2 rounded-[14px] bg-lv-card px-4 py-3 text-[14px] font-semibold shadow-2xl',
+          toast.type === 'success' ? 'text-lv-positive' : 'text-lv-negative'
+        )}>
+          <Papicon name={toast.type === 'success' ? 'check' : 'alert-triangle'} size={18} /> {toast.text}
+          <button onClick={() => setToast(null)} aria-label="Fermer" className="ml-1 text-lv-muted hover:text-lv-text"><Papicon name="cross" size={14} /></button>
         </div>
       )}
 
-      {/* ── Items grid ──────────────────────────────────────────── */}
-      {!loading && activeTab === 'shop' && filtered.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6">
-          {filtered.map((item, i) => {
-            const canAffordItem = (profile?.balance ?? 0) >= item.price
-            const inCart = cart.find(c => c.id === item.id)
+      <PageHeader
+        title={t('shop_page.title')}
+        subtitle={t('shop_page.subtitle')}
+        actions={<button onClick={() => setSuggestOpen(true)} className="btn btn-ghost"><Papicon name="plus" size={18} /> {t('shop_page.suggest_item')}</button>}
+      />
 
-            return (
-              <div
-                key={item.id}
-                className={clsx('shop-item-card animate-fadeIn group transition-all flex flex-col', !canAffordItem && 'opacity-60')}
-                style={{ animationDelay: `${i * 30}ms` }}
-              >
-                {/* Thumbnail */}
-                <div className="shop-item-thumb relative h-32 flex items-center justify-center p-4">
-                  <span className="select-none text-4xl sm:text-5xl group-hover:scale-110 transition-transform duration-300">{getEmoji(item)}</span>
-                  {/* In-cart badge */}
-                  {inCart && (
-                    <div className="absolute top-2 right-2 w-6 h-6 bg-discord-blurple rounded-full flex items-center justify-center text-[10px] font-black text-white shadow-lg ring-2 ring-black/20">
-                      {inCart.quantity}
-                    </div>
-                  )}
-                </div>
+      <Tabs
+        label="Boutique"
+        className="mb-5"
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'shop', label: t('shop_page.tab_shop'), icon: 'card' },
+          { id: 'inventory', label: t('shop_page.tab_inventory'), icon: 'archive', count: inventory.length },
+        ]}
+      />
 
-                {/* Body */}
-                <div className="shop-item-body flex-1 flex flex-col p-3 sm:p-4">
-                  <div className="flex items-center gap-1.5 mb-1">
-                    <Tag className="w-3 h-3 text-discord-muted" />
-                    <span className="text-[10px] font-black text-discord-muted uppercase tracking-widest truncate">
-                      {CATEGORY_LABELS[item.category?.toLowerCase()] || item.category || 'Divers'}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-white leading-tight mb-2 truncate">{item.name}</h3>
-                  
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between mt-auto pt-2 gap-2">
-                    <p className={clsx('text-base sm:text-lg font-black', canAffordItem ? 'text-discord-success' : 'text-discord-error')}>
-                      {item.price.toFixed(0)} €
-                    </p>
-                    <button
-                      onClick={() => canAffordItem && addToCart(item)}
-                      disabled={!canAffordItem}
-                      className={clsx(
-                        'btn text-[10px] sm:text-xs py-2 px-3 flex items-center justify-center gap-1.5 transition-all w-full sm:w-auto',
-                        canAffordItem ? 'btn-primary hover:scale-105' : 'btn-ghost opacity-50 pointer-events-none'
-                      )}
-                      id={`add-${item.id}`}
-                    >
-                      {canAffordItem ? (
-                        <><Plus className="w-3.5 h-3.5" /> {t('shop_page.add')}</>
-                      ) : t('shop_page.too_expensive')}
-                    </button>
-                  </div>
-                </div>
+      {activeTab === 'shop' ? (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          <div className="min-w-0">
+            <div className="mb-4 space-y-3">
+              <div className="relative">
+                <Papicon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lv-muted" />
+                <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={t('shop_page.search_item')} aria-label={t('shop_page.search_item')} className="lv-input !pl-11" />
               </div>
-            )
-          })}
-        </div>
-      )}
-
-      {/* ── Cart Drawer (Mobile) ─────────────────────────────────── */}
-      {cartOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[1000] lg:hidden">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setCartOpen(false)} />
-          <div className="absolute right-0 top-0 bottom-0 w-[85%] sm:w-80 bg-discord-dark flex flex-col shadow-2xl animate-slideLeft">
-            <div className="p-4 border-b border-white/5 flex items-center justify-between">
-              <h2 className="text-lg font-black text-white flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5 text-discord-blurple" />
-                {t('shop_page.your_cart')}
-              </h2>
-              <button onClick={() => setCartOpen(false)} className="w-10 h-10 flex items-center justify-center rounded-full bg-white/5 text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-              {cartEmpty ? (
-                <div className="text-center py-20 text-discord-muted">
-                  <ShoppingCart className="w-16 h-16 opacity-10 mx-auto mb-4" />
-                  <p className="font-bold">{t('shop_page.cart_empty_short')}</p>
-                </div>
-              ) : (
-                cart.map(c => (
-                  <div key={c.id} className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/5 relative">
-                      <div className="text-3xl w-12 h-12 flex items-center justify-center bg-black/20 rounded-xl">
-                        {getEmoji(c)}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h4 className="text-sm font-bold text-white truncate">{c.name}</h4>
-                        <p className="text-xs text-discord-muted mt-0.5">{c.price.toFixed(0)} € / u</p>
-                      </div>
-                      <div className="flex flex-col items-center">
-                        <div className="flex items-center gap-2 mb-1">
-                           <button onClick={() => updateQty(c.id, -1)} className="w-6 h-6 flex items-center justify-center bg-white/5 rounded-md"><Minus className="w-3 h-3" /></button>
-                           <span className="text-xs font-black text-white min-w-[20px] text-center">{c.quantity}</span>
-                           <button onClick={() => updateQty(c.id, 1)} className="w-6 h-6 flex items-center justify-center bg-white/5 rounded-md"><Plus className="w-3 h-3" /></button>
-                        </div>
-                        <button onClick={() => removeFromCart(c.id)} className="p-1 px-2 text-[10px] font-black text-discord-error uppercase">{t('shop_page.delete_label')}</button>
-                      </div>
-                  </div>
-                ))
+              {categories.length > 2 && (
+                <Tabs
+                  label="Catégorie"
+                  value={activeCategory}
+                  onChange={setActiveCategory}
+                  tabs={categories.map(cat => ({ id: cat, label: cat === 'all' ? t('shop_page.all') : categoryLabel(cat) }))}
+                />
               )}
             </div>
 
-            {!cartEmpty && (
-              <div className="p-4 border-t border-white/5 bg-black/20 pb-safe">
-                <div className="flex justify-between items-end mb-4">
-                  <p className="text-xs font-black text-discord-muted uppercase tracking-widest">Total</p>
-                  <p className="text-2xl font-black text-discord-success">{cartTotal.toFixed(0)} €</p>
-                </div>
-                <button
-                  onClick={checkout}
-                  disabled={purchasing || !canAfford}
-                  className="w-full btn btn-primary py-4 rounded-2xl flex items-center justify-center gap-2 text-sm font-black shadow-xl"
-                >
-                  {purchasing ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <><Check className="w-5 h-5" /> {t('shop_page.pay_now')}</>}
-                </button>
+            {loading ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-[200px] rounded-[var(--lv-r-card)]" />)}
               </div>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* ── Cart Sidebar (Desktop Only) ────────────────────────── */}
-      <div className="hidden lg:block w-80 flex-shrink-0 animate-fadeIn">
-        <div className="sticky top-8 w-full glass-card p-6 border-white/10 rounded-3xl shadow-2xl flex flex-col max-h-[calc(100vh-6rem)]">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-discord-blurple/20 flex items-center justify-center">
-                <ShoppingCart className="w-4 h-4 text-discord-blurple" />
-              </div>
-              <h2 className="text-lg font-black text-white tracking-tight">{t('shop_page.your_cart')}</h2>
-            </div>
-            {!cartEmpty && <span className="text-[10px] font-black bg-discord-blurple text-white px-2 py-0.5 rounded-full">{cartCount}</span>}
-          </div>
-
-          <div className="flex-1 overflow-y-auto custom-scrollbar -mx-2 px-2">
-            {cartEmpty ? (
-              <div className="text-center py-12">
-                <ShoppingCart className="w-12 h-12 text-white/5 mx-auto mb-3" />
-                <p className="text-sm text-discord-muted font-bold">{t('shop_page.cart_empty_short')}</p>
+            ) : filtered.length === 0 ? (
+              <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+                <Papicon name="search" size={32} className="mx-auto text-lv-muted" />
+                <p className="mt-3 text-[16px] font-bold text-lv-text">{items.length === 0 ? t('shop_page.shop_empty') : t('shop_page.no_item_found')}</p>
+                {items.length > 0 && <p className="mt-1 text-[14px] text-lv-muted">{t('shop_page.no_match')}</p>}
               </div>
             ) : (
-              <div className="space-y-3">
-                {cart.map(c => (
-                  <div key={c.id} className="flex items-center gap-4 p-3 rounded-2xl bg-white/5 border border-white/5 group relative animate-slideIn">
-                      <div className="text-2xl w-10 h-10 flex items-center justify-center bg-black/20 rounded-xl">{getEmoji(c)}</div>
-                      <div className="flex-1 min-w-0">
-                        <h4 className="text-xs font-bold text-white truncate">{c.name}</h4>
-                        <p className="text-[10px] text-discord-muted mt-0.5">{c.price.toFixed(0)} € / u</p>
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {filtered.map((item, i) => {
+                  const qty = inCart(item.id)
+                  const tooExpensive = item.price > balance
+                  return (
+                    <li key={item.id} className="lv-rise flex flex-col rounded-[var(--lv-r-card)] bg-lv-card p-3" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+                      <div className="relative flex aspect-[4/3] items-center justify-center rounded-[16px] bg-[var(--lv-active)] text-[44px]">
+                        <span aria-hidden="true">{getEmoji(item)}</span>
+                        {qty > 0 && <span className="absolute right-2 top-2 rounded-full bg-[var(--lv-accent)] px-2 py-0.5 text-[12px] font-bold text-white">×{qty}</span>}
                       </div>
-                      <div className="flex flex-col items-center">
-                        <div className="flex items-center gap-1.5 mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button onClick={() => updateQty(c.id, -1)} className="w-5 h-5 flex items-center justify-center bg-white/5 rounded-md hover:bg-discord-error/20 hover:text-discord-error"><Minus size={12} /></button>
-                          <button onClick={() => updateQty(c.id, 1)} className="w-5 h-5 flex items-center justify-center bg-white/5 rounded-md hover:bg-discord-success/20 hover:text-discord-success"><Plus size={12} /></button>
-                        </div>
-                        <span className="text-xs font-black text-white px-2 py-1 bg-white/5 rounded-lg">x{c.quantity}</span>
+                      <div className="mt-3 min-w-0 flex-1 px-1">
+                        <p className="text-[12px] text-lv-muted">{CATEGORY_LABELS[item.category?.toLowerCase()] || item.category || 'Divers'}</p>
+                        <h3 className="truncate text-[15px] font-bold text-lv-text" title={item.name}>{item.name}</h3>
+                        {item.description && <p className="mt-0.5 line-clamp-2 text-[13px] text-lv-muted">{item.description}</p>}
                       </div>
-                  </div>
-                ))}
-              </div>
+                      <div className="mt-3 flex items-center justify-between gap-2 px-1">
+                        <span className={clsx('text-[16px] font-extrabold tabular-nums', tooExpensive ? 'text-lv-muted' : 'text-lv-text')}>{formatEuros(item.price)}</span>
+                        <button onClick={() => addToCart(item)} aria-label={`${t('shop_page.buy')} ${item.name}`} title={tooExpensive ? t('shop_page.too_expensive') : undefined}
+                          className="lv-press flex h-10 w-10 items-center justify-center rounded-[12px] bg-[var(--lv-accent)] text-white hover:brightness-110">
+                          <Papicon name="plus" size={20} />
+                        </button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </div>
 
-          {!cartEmpty && (
-            <div className="mt-6 pt-6 border-t border-white/5 space-y-4">
-              <div className="flex justify-between items-end">
-                <p className="text-xs font-black text-discord-muted uppercase tracking-widest">{t('shop_page.total')}</p>
-                <p className="text-2xl font-black text-discord-success">{cartTotal.toFixed(0)} €</p>
-              </div>
-              <button
-                onClick={checkout}
-                disabled={purchasing || !canAfford}
-                className="w-full btn btn-primary py-4 rounded-2xl flex items-center justify-center gap-2 text-sm shadow-xl hover:scale-[1.02]"
-              >
-                {purchasing ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <><Check className="w-4 h-4" /> {t('shop_page.buy')}</>}
-              </button>
-            </div>
-          )}
+          <aside className="hidden rounded-[var(--lv-r-card)] bg-lv-card p-4 lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-40px)]">
+            <h2 className="mb-3 flex items-center gap-2 px-1 text-[16px] font-bold text-lv-text">
+              {t('shop_page.your_cart')} {cartCount > 0 && <span className="text-lv-muted">· {cartCount}</span>}
+            </h2>
+            {cartBody}
+          </aside>
         </div>
-      </div>
-
-      {/* ── Inventory grid ────────────────────────────────────────── */}
-      {activeTab === 'inventory' && (
-        <div className="animate-fadeIn mt-8">
-          {inventory.length === 0 ? (
-            <div className="text-center py-20 border border-dashed border-white/10 rounded-3xl bg-white/5">
-              <div className="text-6xl mb-4">🎒</div>
-              <p className="text-white font-black text-xl mb-1">{t('shop_page.inventory_empty')}</p>
-              <p className="text-discord-muted">{t('shop_page.inventory_empty_sub')}</p>
-              <button onClick={() => setActiveTab('shop')} className="btn btn-primary mt-6">{t('shop_page.go_to_shop')}</button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
-              {inventory.map(item => {
-                const isDrink = ['drink', 'drinks', 'beer', 'alcohol'].includes(item.category?.toLowerCase())
-                const liters = isDrink ? (item.count * 0.33).toFixed(2) + ' L' : null
-
-                return (
-                  <div key={item.id} className="relative p-6 rounded-3xl bg-white/5 border border-white/10 hover:border-discord-blurple/50 hover:bg-white/10 transition-colors group flex flex-col items-center justify-center">
-                    {/* Quantity badge */}
-                    <div className="absolute top-3 left-3 bg-discord-blurple text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md leading-none">
-                      x{item.count}
-                    </div>
-                    {/* Discard button */}
-                    <button
-                      onClick={() => discardItem(item.item_id || item.id, item.name)}
-                      className="absolute top-3 right-3 w-7 h-7 rounded-full bg-discord-error/0 hover:bg-discord-error/20 border border-discord-error/0 hover:border-discord-error/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
-                      title="Jeter"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 text-discord-error" />
-                    </button>
-
-                    <div className="text-5xl mb-4 group-hover:scale-110 transition-transform select-none">
-                      {getEmoji(item)}
-                    </div>
-                    <p className="text-sm font-black text-white text-center leading-tight mb-1 truncate w-full">{item.name}</p>
-                    <p className="text-[10px] font-bold text-discord-muted uppercase tracking-widest text-center">
-                      {CATEGORY_LABELS[item.category?.toLowerCase()] || item.category || 'Objet'}
-                    </p>
-                    {liters && (
-                      <p className="text-xs font-black text-blue-400 mt-1">💧 {liters}</p>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )}
+      ) : inventory.length === 0 ? (
+        <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+          <Papicon name="archive" size={32} className="mx-auto text-lv-muted" />
+          <p className="mt-3 text-[16px] font-bold text-lv-text">{t('shop_page.inventory_empty')}</p>
+          <p className="mt-1 text-[14px] text-lv-muted">{t('shop_page.inventory_empty_sub')}</p>
+          <button onClick={() => setActiveTab('shop')} className="btn btn-primary mt-5">{t('shop_page.go_to_shop')}</button>
         </div>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {inventory.map((item, i) => {
+            const isDrink = ['drink', 'drinks', 'beer', 'alcohol'].includes(item.category?.toLowerCase())
+            const liters = isDrink ? (item.count * 0.33).toFixed(2) + ' L' : null
+            return (
+              <li key={item.id} className="lv-rise relative flex flex-col items-center rounded-[var(--lv-r-card)] bg-lv-card p-4 text-center" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+                <span className="absolute left-3 top-3 rounded-full bg-[var(--lv-active)] px-2 py-0.5 text-[12px] font-bold tabular-nums text-lv-text">×{item.count}</span>
+                <button onClick={() => discardItem(item.item_id || item.id, item.name)} aria-label={`Jeter 1 ${item.name}`}
+                  className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative">
+                  <Papicon name="trash" size={16} />
+                </button>
+                <span aria-hidden="true" className="mb-3 mt-4 text-[44px]">{getEmoji(item)}</span>
+                <p className="w-full truncate text-[14px] font-bold text-lv-text">{item.name}</p>
+                <p className="text-[12px] text-lv-muted">{CATEGORY_LABELS[item.category?.toLowerCase()] || item.category || 'Objet'}</p>
+                {liters && <p className="mt-1 text-[12px] font-semibold text-lv-accent">{liters}</p>}
+              </li>
+            )
+          })}
+        </ul>
       )}
 
-      {/* ── Suggestion modal ─────────────────────────────────────── */}
-      {suggestOpen && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[600] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-discord-darker border border-white/12 rounded-3xl p-6 shadow-2xl animate-scaleIn space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Lightbulb className="w-6 h-6 text-yellow-400" />
-                <h2 className="text-xl font-black text-white">{t('shop_page.suggest_title')}</h2>
-              </div>
-              <button onClick={() => setSuggestOpen(false)} className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors">
-                <X className="w-4 h-4 text-discord-muted" />
-              </button>
-            </div>
-            <p className="text-sm text-discord-muted">{t('shop_page.suggest_desc')}</p>
-            <div className="space-y-3">
-              <input
-                className="glass-input"
-                placeholder={t('shop_page.item_name')}
-                value={suggestion.name}
-                onChange={e => setSuggestion(s => ({ ...s, name: e.target.value }))}
-              />
-              <textarea
-                className="glass-input resize-none"
-                placeholder={t('shop_page.description')}
-                rows={3}
-                value={suggestion.description}
-                onChange={e => setSuggestion(s => ({ ...s, description: e.target.value }))}
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  className="glass-input"
-                  value={suggestion.category}
-                  onChange={e => setSuggestion(s => ({ ...s, category: e.target.value }))}
-                >
-                  <option value="">{t('shop_page.category')}</option>
-                  <option value="food">{t('shop_page.categories.food')}</option>
-                  <option value="drink">{t('shop_page.categories.drink')}</option>
-                  <option value="snack">{t('shop_page.categories.snack')}</option>
-                  <option value="clothing">{t('shop_page.categories.clothing')}</option>
-                  <option value="luxury">{t('shop_page.categories.luxury')}</option>
-                  <option value="special">{t('shop_page.categories.special')}</option>
-                  <option value="other">{t('shop_page.categories.other')}</option>
-                </select>
-                <input
-                  className="glass-input"
-                  type="number"
-                  placeholder={t('shop_page.estimated_price')}
-                  value={suggestion.price}
-                  onChange={e => setSuggestion(s => ({ ...s, price: e.target.value }))}
-                />
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <button onClick={() => setSuggestOpen(false)} className="btn btn-ghost flex-1">{t('common.cancel')}</button>
-              <button
-                onClick={submitSuggestion}
-                disabled={!suggestion.name.trim() || suggesting}
-                className="btn btn-primary flex-1"
-              >
-                {suggesting
-                  ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  : <><Send className="w-4 h-4" /> {t('shop_page.send')}</>
-                }
-              </button>
-            </div>
+      {/* Phone cart bar */}
+      {activeTab === 'shop' && !cartEmpty && (
+        <button onClick={() => setCartOpen(true)}
+          className="lv-sheet fixed inset-x-3 bottom-[calc(var(--lv-tabbar)+8px)] z-[900] flex min-h-[56px] items-center gap-3 rounded-[18px] px-4 text-white shadow-2xl lg:hidden"
+          style={{ background: 'var(--lv-gradient)' }}>
+          <Papicon name="card" size={20} />
+          <span className="text-[15px] font-semibold">{t('shop_page.your_cart')} · {cartCount}</span>
+          <span className="ml-auto text-[16px] font-extrabold tabular-nums">{formatEuros(cartTotal)}</span>
+        </button>
+      )}
+
+      <Modal open={cartOpen} onClose={() => setCartOpen(false)} title={t('shop_page.your_cart')}>
+        {cartBody}
+      </Modal>
+
+      <Modal
+        open={suggestOpen}
+        onClose={() => setSuggestOpen(false)}
+        title={t('shop_page.suggest_title')}
+        footer={
+          <>
+            <button onClick={() => setSuggestOpen(false)} className="btn btn-ghost">Annuler</button>
+            <button onClick={submitSuggestion} disabled={!suggestion.name.trim() || suggesting} className="btn btn-primary disabled:opacity-50">
+              {suggesting ? <Spinner /> : t('shop_page.send')}
+            </button>
+          </>
+        }
+      >
+        <p className="mb-4 text-[14px] text-lv-muted">{t('shop_page.suggest_desc')}</p>
+        <div className="space-y-4">
+          <Field id="sg-name" label={t('shop_page.item_name')}>
+            <input id="sg-name" className="lv-input" value={suggestion.name} onChange={e => setSuggestion(s => ({ ...s, name: e.target.value }))} />
+          </Field>
+          <Field id="sg-desc" label={t('shop_page.description')}>
+            <textarea id="sg-desc" className="lv-input min-h-[90px]" value={suggestion.description} onChange={e => setSuggestion(s => ({ ...s, description: e.target.value }))} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="sg-cat" label={t('shop_page.category')}>
+              <select id="sg-cat" className="lv-input" value={suggestion.category} onChange={e => setSuggestion(s => ({ ...s, category: e.target.value }))}>
+                <option value="">—</option>
+                {['food', 'drink', 'snack', 'clothing', 'luxury', 'special', 'other'].map(c => <option key={c} value={c}>{t('shop_page.categories.' + c)}</option>)}
+              </select>
+            </Field>
+            <Field id="sg-price" label={t('shop_page.estimated_price')}>
+              <input id="sg-price" type="number" min="0" inputMode="decimal" className="lv-input" value={suggestion.price} onChange={e => setSuggestion(s => ({ ...s, price: e.target.value }))} />
+            </Field>
           </div>
-        </div>,
-        document.body
-      )}
+        </div>
+      </Modal>
     </div>
   )
 }

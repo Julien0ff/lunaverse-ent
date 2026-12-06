@@ -129,7 +129,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }, [profile?.id, pathname])
 
     const isMessages = pathname === '/messages'
-    const isBleed = ['/impots', '/casino'].some(p => pathname.startsWith(p))
+    const isBleed = ['/casino'].some(p => pathname.startsWith(p))
 
     // Show loading screen until auth is fully ready
     if (isPublic || loading || !ready) {
