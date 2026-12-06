@@ -10,6 +10,7 @@ import {
   X, Film, Image as ImageIcon
 } from 'lucide-react'
 import clsx from 'clsx'
+import { renderMarkdown } from '@/lib/markdown'
 
 interface Post {
   id: string
@@ -37,26 +38,6 @@ interface Comment {
       avatar_url: string | null
     }
   }
-}
-
-/* ─── Discord-style markdown renderer ─────────────────────── */
-function renderMarkdown(text: string): string {
-  return text
-    // Bold: **text**
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    // Italic: *text* or _text_
-    .replace(/(?<!\*)\*(?!\*)(.*?)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
-    .replace(/(?<!_)_(?!_)(.*?)(?<!_)_(?!_)/g, '<em>$1</em>')
-    // Underline: __text__
-    .replace(/__(.*?)__/g, '<u>$1</u>')
-    // Strikethrough: ~~text~~
-    .replace(/~~(.*?)~~/g, '<s>$1</s>')
-    // Inline code: `code`
-    .replace(/`([^`]+)`/g, '<code class="discord-code">$1</code>')
-    // Blockquote: > text
-    .replace(/^&gt;\s(.+)/gm, '<blockquote class="discord-quote">$1</blockquote>')
-    // Line breaks
-    .replace(/\n/g, '<br />')
 }
 
 /* ─── Format toolbar button ────────────────────────────────── */
