@@ -5,6 +5,12 @@ import { useAuth } from '@/context/AuthContext'
 import Image from 'next/image'
 import { Papicon } from '@/components/icons/Papicon'
 import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Badge } from '@/components/ui/Badge'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
+import { formatEuros } from '@/lib/format'
 import clsx from 'clsx'
 
 interface AdminUser {
@@ -136,245 +142,124 @@ export default function AdminUsersPage() {
     u.discord_id.includes(search)
   )
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
+  const iconBtn = 'flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover'
+  const name = (u: AdminUser) => u.nickname_rp || u.username
 
   return (
-    <>
-    <div className="space-y-8 lv-rise">
-      {/* Header Premium */}
-      <div>
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-          <div className="flex items-center gap-5">
-            <div>
-              <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Utilisateurs</h1>
-              <p className="text-lv-muted font-medium mt-1">Supervision globale des citoyens de l'ENT.</p>
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-3 w-full md:w-auto">
-          <button
-            onClick={() => setAdminFilter(f => !f)}
-            className={clsx(
- "flex items-center gap-2 px-4 py-3 rounded-[18px] text-xs font-bold uppercase tracking-[.06em] border transition-all flex-shrink-0",
- adminFilter ? "bg-[rgba(254,231,92,.1)] text-[#FEE75C] border-transparent" : "bg-lv-bg/60 text-lv-muted border-lv-line hover:text-lv-text"
- )}
-            title="Afficher uniquement les administrateurs"
-          >
-            <Papicon name="crown" size={16} /> Admins
-          </button>
-          <div className="flex items-center w-full md:w-auto bg-lv-bg/60 border border-lv-line rounded-[18px] p-2 shadow-inner focus-within:border-lv-line focus-within:ring-1 focus-within:ring-discord-blurple/50 transition-all">
-            <Papicon name="search" size={20} className="text-lv-muted ml-3 flex-shrink-0" />
-            <input
-              type="text"
-              placeholder="Rechercher (Nom, Pseudo RP, ID)..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="bg-transparent border-none text-lv-text text-sm focus:outline-none px-3 py-2 w-full md:w-64 placeholder-white/20 font-medium"
-            />
-            <div className="bg-[var(--lv-active)] text-xs font-bold px-2 py-1 rounded-lg text-lv-muted ml-2">
-              {filteredUsers.length}
-            </div>
-          </div>
-          </div>
+    <div>
+      <PageHeader title="Utilisateurs" subtitle={loading ? 'Chargement…' : `${users.length} membre${users.length > 1 ? 's' : ''} inscrit${users.length > 1 ? 's' : ''} sur l’ENT`} />
+
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[220px] flex-1 sm:max-w-md">
+          <Papicon name="search" size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lv-muted" />
+          <input type="search" placeholder="Pseudo, nom RP ou ID Discord…" aria-label="Rechercher un utilisateur" value={search} onChange={e => setSearch(e.target.value)} className="lv-input !pl-10" />
         </div>
+        <button onClick={() => setAdminFilter(f => !f)} aria-pressed={adminFilter}
+          className={clsx('lv-chip', adminFilter && '!bg-[var(--lv-accent)] !text-white')}>
+          <Papicon name="crown" size={16} /> Admins seulement
+        </button>
+        {!loading && <span className="text-[13px] text-lv-muted">{filteredUsers.length} affiché{filteredUsers.length > 1 ? 's' : ''}</span>}
       </div>
 
-      <div className="bg-lv-bg/60 border border-lv-line rounded-[2rem] overflow-hidden ">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-lv-line bg-lv-bg/60">
-                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em]">Citoyen</th>
-                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em] text-right">Patrimoine</th>
-                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em] text-center">Statut RP / Accès</th>
-                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em] text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {filteredUsers.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="py-16 text-center">
-                    <div className="w-16 h-16 rounded-full bg-[var(--lv-active)] flex items-center justify-center mx-auto mb-4">
-                      <Papicon name="user" size={32} className="text-lv-muted" />
-                    </div>
-                    <p className="text-lv-muted font-bold">Aucun citoyen trouvé.</p>
-                  </td>
-                </tr>
-              ) : (
-                filteredUsers.map(u => (
-                  <tr key={u.id} className="hover:bg-[var(--lv-active)] transition-colors group">
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-4">
-                        <div className="relative group/avatar">
-                          {u.avatar_url ? (
-                            <Image src={u.avatar_url} width={48} height={48} alt="" className="rounded-[18px] border border-lv-line shadow-sm transition-transform group-hover/avatar:scale-105" />
-                          ) : (
-                            <div className="w-12 h-12 rounded-[18px] bg-[var(--lv-active)] flex items-center justify-center border border-lv-line">
-                              <Papicon name="user" size={24} className="text-lv-text/50" />
-                            </div>
-                          )}
-                          {!u.first_connection && (
-                            <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[rgba(255,138,138,.16)] rounded-full border-[3px] border-[#121316] shadow-sm animate-pulse" title="Tutoriel non terminé" />
-                          )}
-                          
-                          {/* PFP Download Button */}
-                          {u.avatar_url && (
-                            <button
-                              onClick={(e) => handleDownloadPfp(e, u.avatar_url!, u.username)}
-                              className="absolute inset-0 bg-lv-bg/60 rounded-[18px] flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 transition-opacity backdrop-blur-sm"
-                              title="Télécharger l'avatar"
-                            >
-                              <Papicon name="arrow-left-down" size={20} className="text-lv-text" />
-                            </button>
-                          )}
-                        </div>
-                        <div>
-                          <p className="font-bold text-lv-text text-base tracking-tight">{u.nickname_rp || u.username}</p>
-                          <div className="flex gap-2 items-center mt-1">
-                            <span className="text-[10px] font-mono font-medium text-lv-muted bg-lv-bg/60 px-2 py-0.5 rounded border border-lv-line">{u.discord_id}</span>
-                            {u.nickname_rp && <span className="text-[10px] font-bold text-lv-muted/80 bg-[var(--lv-active)] px-2 py-0.5 rounded uppercase tracking-wider">{u.username}</span>}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    
-                    <td className="py-4 px-6 text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5 font-mono text-lg font-bold text-lv-positive">
-                        {u.balance?.toLocaleString()} <span className="text-sm">€</span>
-                      </div>
-                    </td>
-                    
-                    <td className="py-4 px-6">
-                      <div className="flex flex-col items-center gap-3">
-                        <div className="flex flex-wrap gap-1.5 justify-center">
-                          {u.roles && u.roles.length > 0 ? (
-                            u.roles.map(r => (
-                              <span key={r.id} className="text-[10px] uppercase font-bold tracking-[0.15em] px-2.5 py-1 rounded-lg bg-[var(--lv-active)] text-lv-accent border border-lv-line shadow-inner">
-                                {r.name}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-[10px] uppercase font-bold tracking-[0.15em] px-2.5 py-1 rounded-lg bg-[rgba(254,231,92,.1)] text-[#FEE75C] border border-transparent flex items-center justify-center gap-1.5">
-                              <Papicon name="alert-circle" size={12} /> SANS RÔLE
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          onClick={() => toggleFirstConnection(u.id, !!u.first_connection)}
-                          className={clsx(
- "text-[10px] uppercase font-bold tracking-[.06em] px-3 py-1.5 rounded-lg transition-all shadow-sm border",
- u.first_connection 
- ? "bg-[rgba(126,224,168,.12)] text-lv-positive border-transparent hover:bg-[rgba(126,224,168,.12)]" 
- : "bg-[rgba(255,138,138,.12)] text-lv-negative border-transparent hover:bg-[rgba(255,138,138,.12)]"
- )}
-                          title={u.first_connection ? 'Cliquer pour forcer le tutoriel' : 'Cliquer pour valider le tutoriel'}
-                        >
-                          {u.first_connection ? 'CITOYEN ACTIF' : 'NOUVEAU (TUTO)'}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      <div className="inline-flex items-center gap-2">
-                      {isSuperAdmin(u) ? (
-                        <span className="text-[10px] uppercase font-bold tracking-[.06em] px-2.5 py-1.5 rounded-lg bg-[rgba(254,231,92,.1)] text-[#FEE75C] border border-transparent" title="Défini par ADMIN_DISCORD_IDS">
-                          Super admin
-                        </span>
-                      ) : adminInfo.canManage && (
-                        <button
-                          onClick={() => setAdminTarget({ user: u, makeAdmin: !isUserAdmin(u) })}
-                          className={clsx(
- "p-2 rounded-xl bg-[var(--lv-active)] transition-all",
- isUserAdmin(u)
- ? "text-[#FEE75C] hover:bg-[rgba(255,138,138,.12)] hover:text-lv-negative"
- : "text-lv-muted hover:bg-[rgba(254,231,92,.1)] hover:text-[#FEE75C]"
- )}
-                          title={isUserAdmin(u) ? 'Retirer des administrateurs' : 'Promouvoir administrateur'}
-                        >
-                          {isUserAdmin(u) ? <Papicon name="unlock" size={20} /> : <Papicon name="crown" size={20} />}
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setDeleteTarget(u)}
-                        className="p-2 rounded-xl bg-[var(--lv-active)] hover:bg-[rgba(255,138,138,.12)] text-lv-muted hover:text-lv-negative transition-all"
-                        title="Supprimer le citoyen"
-                      >
-                        <Papicon name="trash" size={20} />
-                      </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {loading ? (
+        <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[76px] rounded-[18px]" />)}</div>
+      ) : filteredUsers.length === 0 ? (
+        <EmptyBlock icon="user" title="Aucun utilisateur trouvé" />
+      ) : (
+        <ul className="space-y-2">
+          {filteredUsers.map((u, i) => (
+            <li key={u.id} className="lv-rise flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[18px] bg-lv-card px-4 py-3" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+              <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+                <div className="group relative flex-shrink-0">
+                  {u.avatar_url
+                    ? <Image src={u.avatar_url} width={44} height={44} alt="" className="h-11 w-11 rounded-full object-cover" />
+                    : <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--lv-active)] text-lv-muted"><Papicon name="user" size={20} /></span>}
+                  {u.avatar_url && (
+                    <button onClick={e => handleDownloadPfp(e, u.avatar_url!, u.username)} aria-label={`Télécharger l’avatar de ${name(u)}`}
+                      className="absolute inset-0 flex items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100">
+                      <Papicon name="arrow-left-down" size={18} />
+                    </button>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate text-[15px] font-semibold text-lv-text">
+                    {name(u)}
+                    {isUserAdmin(u) && <Papicon name="crown" size={14} className="flex-shrink-0 text-[#FEE75C]" />}
+                  </p>
+                  <p className="truncate text-[12px] text-lv-muted">
+                    {u.nickname_rp && <>{u.username} · </>}<span className="font-mono">{u.discord_id}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex min-w-0 flex-[2] basis-64 flex-wrap items-center gap-1.5">
+                {u.roles && u.roles.length > 0
+                  ? u.roles.map(r => <Badge key={r.id}>{r.name}</Badge>)
+                  : <Badge tone="negative">Sans rôle</Badge>}
+                <button onClick={() => toggleFirstConnection(u.id, !!u.first_connection)}
+                  title={u.first_connection ? 'Cliquer pour lui refaire passer le tutoriel' : 'Cliquer pour valider le tutoriel'}
+                  className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--lv-accent)]">
+                  <Badge tone={u.first_connection ? 'positive' : 'warning'}>{u.first_connection ? 'Tutoriel fait' : 'Tutoriel en cours'}</Badge>
+                </button>
+              </div>
+
+              <span className="w-28 text-right text-[15px] font-bold tabular-nums text-lv-text">{formatEuros(u.balance ?? 0)}</span>
+
+              <div className="flex items-center">
+                {isSuperAdmin(u) ? (
+                  <span className="px-2"><Badge tone="accent">Super admin</Badge></span>
+                ) : adminInfo.canManage && (
+                  <button onClick={() => setAdminTarget({ user: u, makeAdmin: !isUserAdmin(u) })}
+                    aria-label={isUserAdmin(u) ? `Retirer ${name(u)} des administrateurs` : `Promouvoir ${name(u)} administrateur`}
+                    title={isUserAdmin(u) ? 'Retirer des administrateurs' : 'Promouvoir administrateur'}
+                    className={clsx(iconBtn, 'hover:text-[#FEE75C]')}>
+                    <Papicon name={isUserAdmin(u) ? 'unlock' : 'crown'} size={18} />
+                  </button>
+                )}
+                <button onClick={() => setDeleteTarget(u)} aria-label={`Supprimer ${name(u)}`} title="Supprimer" className={clsx(iconBtn, 'hover:text-lv-negative')}>
+                  <Papicon name="trash" size={18} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Modal
+        open={!!adminTarget}
+        onClose={() => setAdminTarget(null)}
+        title={adminTarget?.makeAdmin ? 'Promouvoir administrateur' : 'Retirer des administrateurs'}
+        size="sm"
+        footer={<>
+          <button onClick={() => setAdminTarget(null)} className="btn btn-ghost">Annuler</button>
+          <button onClick={confirmAdminChange} disabled={adminSaving} className="btn btn-primary disabled:opacity-50">{adminSaving ? <Spinner /> : 'Confirmer'}</button>
+        </>}
+      >
+        {adminTarget && (
+          <p className="text-[15px] text-lv-text-2">
+            {adminTarget.makeAdmin
+              ? <>Donner les droits d’administration de l’ENT à <strong className="text-lv-text">{name(adminTarget.user)}</strong> ? Le rôle Discord admin lui sera aussi attribué.</>
+              : <>Retirer les droits d’administration à <strong className="text-lv-text">{name(adminTarget.user)}</strong> ? Le rôle Discord admin lui sera aussi retiré.</>}
+          </p>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Supprimer ce profil ?"
+        size="sm"
+        footer={<>
+          <button onClick={() => setDeleteTarget(null)} className="btn btn-ghost">Annuler</button>
+          <button onClick={confirmDelete} disabled={deleting} className="btn btn-error disabled:opacity-50">{deleting ? <Spinner /> : 'Supprimer'}</button>
+        </>}
+      >
+        {deleteTarget && (
+          <p className="text-[15px] text-lv-text-2">
+            <strong className="text-lv-text">{name(deleteTarget)}</strong> sera supprimé définitivement : son accès et toutes ses données associées. Cette action est irréversible.
+          </p>
+        )}
+      </Modal>
     </div>
-
-      {/* Admin Change Confirmation Modal */}
-      {adminTarget && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#2B2D31] rounded-[18px] w-full max-w-md p-6 border border-transparent">
-            <h3 className="text-xl font-bold text-lv-text mb-2 flex items-center gap-2">
-              {adminTarget.makeAdmin ? <Papicon name="crown" size={24} className="text-[#FEE75C]" /> : <Papicon name="unlock" size={24} className="text-lv-negative" />}
-              {adminTarget.makeAdmin ? 'Promouvoir administrateur' : 'Retirer des administrateurs'}
-            </h3>
-            <p className="text-lv-muted mb-6">
-              {adminTarget.makeAdmin
-                ? <>Donner les droits d'administration de l'ENT à <span className="text-lv-text font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi attribué.</>
-                : <>Retirer les droits d'administration à <span className="text-lv-text font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi retiré.</>}
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setAdminTarget(null)}
-                className="px-4 py-2 rounded-xl text-lv-text font-bold hover:bg-[var(--lv-active)] transition-colors"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={confirmAdminChange}
-                disabled={adminSaving}
-                className={clsx(
- "px-6 py-2 rounded-xl text-lv-text font-bold transition-all disabled:opacity-50",
- adminTarget.makeAdmin ? "bg-[#FEE75C] hover:bg-[#FEE75C]" : "bg-[rgba(255,138,138,.16)] hover:bg-[rgba(255,138,138,.12)]"
- )}
-              >
-                {adminSaving ? <Spinner /> : 'Confirmer'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#2B2D31] rounded-[18px] w-full max-w-md p-6 border border-transparent">
-            <h3 className="text-xl font-bold text-lv-text mb-2 flex items-center gap-2">
-              <Papicon name="alert-circle" size={24} className="text-lv-negative" />
-              Suppression de profil
-            </h3>
-            <p className="text-lv-muted mb-6">
-              Êtes-vous sûr de vouloir supprimer définitivement le citoyen <span className="text-lv-text font-bold">{deleteTarget.nickname_rp || deleteTarget.username}</span> ? Cette action détruira l'accès Auth Supabase ainsi que toutes les données associées.
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl text-lv-text font-bold hover:bg-[var(--lv-active)] transition-colors"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={confirmDelete}
-                disabled={deleting}
-                className="px-6 py-2 rounded-xl bg-[rgba(255,138,138,.16)] hover:bg-[rgba(255,138,138,.12)] text-lv-text font-bold transition-all disabled:opacity-50"
-              >
-                {deleting ? <Spinner /> : 'Supprimer'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
   )
 }

@@ -2,6 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
+import { Tabs } from '@/components/ui/Tabs'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
@@ -199,236 +208,129 @@ export default function AdminInscriptionsPage() {
       ? inscriptions.filter(i => i.status === 'accepted' || i.status === 'completed')
       : inscriptions.filter(i => i.status === filter)
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
+  const count = {
+    pending: inscriptions.filter(i => i.status === 'pending').length,
+    accepted: inscriptions.filter(i => i.status === 'accepted' || i.status === 'completed').length,
+    refused: inscriptions.filter(i => i.status === 'refused').length,
+  }
+  const STATUS: Record<string, { label: string; tone: 'warning' | 'positive' | 'negative' | 'accent' }> = {
+    pending: { label: 'En attente', tone: 'warning' },
+    accepted: { label: 'Acceptée', tone: 'positive' },
+    completed: { label: 'Ajoutée sur Pronote', tone: 'accent' },
+    refused: { label: 'Refusée', tone: 'negative' },
+  }
+  const ghostSm = 'inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] bg-[var(--lv-active)] px-3 text-[13px] font-semibold text-lv-text-2 hover:text-lv-text'
 
   return (
-    <>
-    <div className="space-y-6 lv-rise">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Inscriptions RP</h1>
-        <p className="text-lv-muted">Gérez les demandes d'inscription au serveur RP depuis Discord.</p>
-      </div>
+    <div>
+      <PageHeader title="Inscriptions" subtitle="Demandes d’inscription au serveur RP, reçues depuis Discord." />
+      {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'} className="mb-4">{msg.text}</Notice>}
 
-      {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
-          <Papicon name="alert-circle" size={20} /> {msg.text}
-        </div>
-      )}
-
-      {/* Settings Section */}
-      <div className="glass-card p-6 mb-6">
-        <h3 className="text-lg font-bold text-lv-text mb-4">Paramètres Discord</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Candidatures</label>
-            <input
-              type="text"
-              value={salonAdmin}
-              onChange={e => setSalonAdmin(e.target.value)}
-              placeholder="ID du salon Discord"
-              className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text focus:border-lv-line"
-            />
-            <p className="text-[10px] text-lv-muted">Où s'envoie l'embed pour s'inscrire.</p>
+      <details className="group mb-5 rounded-[var(--lv-r-card)] bg-lv-card">
+        <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-5 text-[15px] font-semibold text-lv-text [&::-webkit-details-marker]:hidden">
+          <Papicon name="gears" size={18} className="text-lv-muted" /> Salons Discord
+          <span className="ml-auto text-[13px] font-normal text-lv-muted">{salonAdmin && salonReponses ? 'Configurés' : 'À configurer'}</span>
+          <Papicon name="chevron-down" size={16} className="text-lv-muted transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="border-t border-lv-line p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="ins-admin" label="Salon des candidatures" hint="Où est publié le message pour s’inscrire.">
+              <input id="ins-admin" type="text" inputMode="numeric" value={salonAdmin} onChange={e => setSalonAdmin(e.target.value)} placeholder="ID du salon" className="lv-input font-mono" />
+            </Field>
+            <Field id="ins-rep" label="Salon des réponses" hint="Où arrivent les demandes remplies par les joueurs.">
+              <input id="ins-rep" type="text" inputMode="numeric" value={salonReponses} onChange={e => setSalonReponses(e.target.value)} placeholder="ID du salon" className="lv-input font-mono" />
+            </Field>
           </div>
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Réponses</label>
-            <input
-              type="text"
-              value={salonReponses}
-              onChange={e => setSalonReponses(e.target.value)}
-              placeholder="ID du salon Discord"
-              className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text focus:border-lv-line"
-            />
-            <p className="text-[10px] text-lv-muted">Où arrivent les demandes remplies par les joueurs.</p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button onClick={saveSettings} disabled={savingSettings} className="btn btn-ghost disabled:opacity-50">{savingSettings ? <Spinner /> : 'Enregistrer les salons'}</button>
+            <button onClick={deployEmbed} disabled={deploying} className="btn btn-primary disabled:opacity-50">{deploying ? <Spinner /> : 'Publier sur Discord'}</button>
           </div>
         </div>
-        <div className="mt-4 flex justify-end gap-3">
-          <button
-            onClick={saveSettings}
-            disabled={savingSettings}
-            className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text px-6 py-2 font-bold rounded-xl transition-all"
-          >
-            {savingSettings ? <Spinner className="mx-auto" /> : 'Sauvegarder les salons'}
-          </button>
-          <button
-            onClick={deployEmbed}
-            disabled={deploying}
-            className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-lv-text px-6 py-2 font-bold rounded-xl transition-all flex items-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)]"
-          >
-            {deploying ? <Spinner className="mx-auto" /> : 'Déployer sur Discord'}
-          </button>
-        </div>
-      </div>
+      </details>
 
-      <div className="flex gap-2">
-        {(['pending', 'accepted', 'refused', 'all'] as const).map(f => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={clsx(
- "px-4 py-2 rounded-xl text-sm font-bold transition-all border",
- filter === f 
- ? "bg-[var(--lv-active)] text-lv-text border-lv-line" 
- : "bg-transparent text-lv-muted border-transparent hover:bg-[var(--lv-active)] hover:text-lv-text"
- )}
-          >
-            {f === 'pending' && `En attente (${inscriptions.filter(i => i.status === 'pending').length})`}
-            {f === 'accepted' && `Acceptées (${inscriptions.filter(i => i.status === 'accepted' || i.status === 'completed').length})`}
-            {f === 'refused' && `Refusées (${inscriptions.filter(i => i.status === 'refused').length})`}
-            {f === 'all' && 'Toutes'}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Filtrer les inscriptions"
+        className="mb-5"
+        value={filter}
+        onChange={setFilter}
+        tabs={[
+          { id: 'pending', label: 'En attente', count: count.pending },
+          { id: 'accepted', label: 'Acceptées', count: count.accepted },
+          { id: 'refused', label: 'Refusées', count: count.refused },
+          { id: 'all', label: 'Toutes' },
+        ]}
+      />
 
-      <div className="space-y-4">
-        {filtered.length === 0 ? (
-          <div className="glass-card text-center py-12 text-lv-muted">
-            <Papicon name="alert-circle" size={48} className="mx-auto mb-4 opacity-50" />
-            <p>Aucune inscription trouvée pour ce filtre.</p>
-          </div>
-        ) : (
-          filtered.map(i => (
-            <div key={i.id} className="glass-card flex flex-col md:flex-row justify-between gap-6 relative overflow-hidden group">
-              {i.status === 'pending' && <div className="absolute top-0 left-0 w-1 h-full bg-[rgba(254,231,92,.14)]" />}
-              {i.status === 'accepted' && <div className="absolute top-0 left-0 w-1 h-full bg-[rgba(126,224,168,.16)]" />}
-              {i.status === 'refused' && <div className="absolute top-0 left-0 w-1 h-full bg-[rgba(255,138,138,.16)]" />}
-              
-              <div className="flex-1 space-y-4">
-                <div className="flex items-center gap-3">
-                  <h3 className="text-xl font-bold text-lv-text">{i.prenom} {i.nom.toUpperCase()}</h3>
-                  <span className="text-xs bg-[var(--lv-active)] text-lv-muted px-2 py-1 rounded-full font-mono">{i.discord_id}</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-[var(--lv-active)] p-3 rounded-xl">
-                    <p className="text-[10px] font-bold text-lv-muted uppercase tracking-[.06em] mb-1">Date Naissance</p>
-                    <p className="text-sm text-lv-text font-medium">{i.dob}</p>
+      {loading ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[220px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : filtered.length === 0 ? (
+        <EmptyBlock icon="paper" title="Aucune inscription" text="Rien dans ce filtre pour l’instant." />
+      ) : (
+        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((i, idx) => {
+            const busy = actionLoading === i.id
+            const st = STATUS[i.status] ?? STATUS.pending
+            return (
+              <li key={i.id} className="lv-rise flex flex-col rounded-[var(--lv-r-card)] bg-lv-card p-5" style={{ '--i': Math.min(idx, 10) } as React.CSSProperties}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-[17px] font-bold text-lv-text">{i.prenom} {i.nom.toUpperCase()}</h2>
+                    <p className="font-mono text-[12px] text-lv-muted">{i.discord_id}</p>
                   </div>
-                  <div className="bg-[var(--lv-active)] p-3 rounded-xl">
-                    <p className="text-[10px] font-bold text-lv-muted uppercase tracking-[.06em] mb-1">Spécialité</p>
-                    <p className="text-sm text-lv-text font-medium">
-                      {i.options?.length ? i.options.join(', ') : 'Aucune'}
-                    </p>
-                  </div>
+                  <Badge tone={st.tone}>{st.label}</Badge>
                 </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 text-[13px]">
+                  <div><dt className="text-lv-muted">Naissance</dt><dd className="font-semibold text-lv-text">{i.dob}</dd></div>
+                  <div className="min-w-0"><dt className="text-lv-muted">Spécialités</dt><dd className="font-semibold text-lv-text">{i.options?.length ? i.options.join(', ') : 'Aucune'}</dd></div>
+                </dl>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <button onClick={() => copyId(i.discord_id)} className={ghostSm}><Papicon name="paper" size={14} /> Copier l’ID</button>
+                  {i.photo && <button onClick={() => openPhoto(i.photo)} className={ghostSm}><Papicon name="gallery" size={14} /> Photo</button>}
+                </div>
+                <p className="mt-3 flex-1 text-[12px] text-lv-muted">Reçue le {new Date(i.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</p>
 
-                <div className="flex gap-2 mt-2">
-                  <button onClick={() => copyId(i.discord_id)} className="flex items-center gap-1 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] px-3 py-1.5 rounded-lg text-xs font-medium text-lv-text transition-colors">
-                    <Papicon name="paper" size={12} className="text-lv-muted" /> Copier ID
-                  </button>
-                  {i.photo && (
-                    <button onClick={() => openPhoto(i.photo)} className="flex items-center gap-1 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] px-3 py-1.5 rounded-lg text-xs font-medium text-lv-text transition-colors">
-                      <Papicon name="gallery" size={12} className="text-lv-muted" /> Photo
-                    </button>
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-lv-line pt-4">
+                  {i.status === 'pending' ? (
+                    <>
+                      <button onClick={() => handleAction(i.id, 'refused')} disabled={busy} className="btn btn-ghost flex-1 disabled:opacity-50">Refuser</button>
+                      <button onClick={() => openAcceptModal(i.id)} disabled={busy} className="btn btn-primary flex-1 disabled:opacity-50">{busy ? <Spinner /> : <Papicon name="check" size={18} />} Accepter</button>
+                    </>
+                  ) : (
+                    <>
+                      {i.status === 'accepted' && (
+                        <button onClick={() => handleFait(i.id)} disabled={busy} className="btn btn-primary flex-1 disabled:opacity-50" title="Prévient le joueur sur Discord qu’il a été ajouté sur Pronote">
+                          {busy ? <Spinner /> : <Papicon name="check" size={18} />} Ajouté sur Pronote
+                        </button>
+                      )}
+                      <button onClick={() => handleDelete(i.id)} disabled={busy} className="btn btn-ghost disabled:opacity-50" aria-label="Supprimer l’inscription">
+                        <Papicon name="trash" size={16} /> Supprimer
+                      </button>
+                    </>
                   )}
                 </div>
-                
-                <p className="text-[10px] text-lv-muted flex items-center gap-1 font-mono">
-                  <Papicon name="clock" size={12} /> Soumis le {new Date(i.created_at).toLocaleString('fr-FR')}
-                </p>
-              </div>
-
-              {i.status === 'pending' && (
-                <div className="flex md:flex-col gap-2 shrink-0 md:w-48">
-                  <button 
-                    onClick={() => openAcceptModal(i.id)}
-                    disabled={actionLoading === i.id}
-                    className="btn bg-[#57F287] hover:bg-[#57F287]/80 text-black flex-1 flex items-center justify-center gap-2 font-bold"
-                  >
-                    {actionLoading === i.id ? <Spinner /> : <Papicon name="check" size={16} />}
-                    Accepter
-                  </button>
-                  <button 
-                    onClick={() => handleAction(i.id, 'refused')}
-                    disabled={actionLoading === i.id}
-                    className="btn bg-[#ED4245] hover:bg-[#ED4245]/80 text-lv-text flex-1 flex items-center justify-center gap-2 font-bold"
-                  >
-                    {actionLoading === i.id ? <Spinner /> : <Papicon name="cross" size={16} />}
-                    Refuser
-                  </button>
-                  <p className="text-[10px] text-lv-muted text-center mt-2 hidden md:block">
-                    Le joueur recevra une notification automatique sur Discord.
-                  </p>
-                </div>
-              )}
-              
-              {i.status !== 'pending' && (
-                <div className="flex flex-col gap-2 shrink-0 md:w-48">
-                   <div className="flex flex-col justify-center items-center bg-[var(--lv-active)] rounded-xl border border-lv-line p-3">
-                     <p className={clsx(
- "text-sm font-bold uppercase tracking-[.06em] flex items-center gap-2",
- (i.status === 'accepted' || i.status === 'completed') ? "text-lv-positive" : "text-lv-negative"
- )}>
-                       {(i.status === 'accepted' || i.status === 'completed') ? <><Papicon name="check" size={20} /> Acceptée</> : <><Papicon name="cross" size={20} /> Refusée</>}
-                     </p>
-                   </div>
-                   {i.status === 'accepted' && (
-                     <button
-                       onClick={() => handleFait(i.id)}
-                       disabled={actionLoading === i.id}
-                       className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-lv-text flex items-center justify-center gap-2 font-bold w-full"
-                     >
-                       {actionLoading === i.id ? <Spinner /> : <Papicon name="check" size={16} />}
-                       Fait (Pronote)
-                     </button>
-                   )}
-                   <button
-                     onClick={() => handleDelete(i.id)}
-                     disabled={actionLoading === i.id}
-                     className="btn bg-transparent border border-transparent text-lv-negative hover:bg-[rgba(255,138,138,.12)] flex items-center justify-center gap-2 font-bold w-full"
-                   >
-                     {actionLoading === i.id ? <Spinner /> : <Papicon name="cross" size={16} />}
-                     Supprimer
-                   </button>
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-
-      {acceptModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-lv-bg/60 backdrop-blur-sm lv-rise">
-          <div className="bg-lv-card border border-lv-line rounded-[18px] w-full max-w-md overflow-hidden ">
-            <div className="p-6 border-b border-lv-line">
-              <h3 className="text-xl font-bold text-lv-text">Validation de l'inscription</h3>
-              <p className="text-sm text-lv-muted mt-1">Choisissez la classe dans laquelle ajouter l'élève.</p>
-            </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] mb-2 block">Classe de l'élève</label>
-                <select
-                  value={selectedClass}
-                  onChange={e => setSelectedClass(e.target.value)}
-                  className="w-full bg-[var(--lv-active)] border border-lv-line rounded-xl px-4 py-3 text-lv-text outline-none focus:border-lv-line"
-                >
-                  <option value="" disabled>-- Sélectionner une classe --</option>
-                  {classes.map((c: any) => (
-                    <option key={c.name} value={c.name}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="p-6 bg-lv-bg/60 flex justify-end gap-3">
-              <button
-                onClick={() => setAcceptModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl font-bold text-lv-muted hover:text-lv-text hover:bg-[var(--lv-active)] transition-colors"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={() => selectedInscriptionId && handleAction(selectedInscriptionId, 'accepted', selectedClass)}
-                disabled={!selectedClass}
-                className="px-5 py-2.5 rounded-xl font-bold bg-[rgba(126,224,168,.16)] hover:bg-[rgba(126,224,168,.12)] text-lv-text transition-colors disabled:opacity-50"
-              >
-                Confirmer l'ajout
-              </button>
-            </div>
-          </div>
-        </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
 
-    </>
+      <Modal
+        open={acceptModalOpen}
+        onClose={() => setAcceptModalOpen(false)}
+        title="Accepter l’inscription"
+        size="sm"
+        footer={<>
+          <button onClick={() => setAcceptModalOpen(false)} className="btn btn-ghost">Annuler</button>
+          <button onClick={() => selectedInscriptionId && handleAction(selectedInscriptionId, 'accepted', selectedClass)} disabled={!selectedClass} className="btn btn-primary disabled:opacity-50">Accepter</button>
+        </>}
+      >
+        <Field id="ins-class" label="Classe de l’élève" hint="Le joueur est prévenu automatiquement sur Discord.">
+          <select id="ins-class" value={selectedClass} onChange={e => setSelectedClass(e.target.value)} className="lv-input">
+            <option value="" disabled>Choisir une classe</option>
+            {classes.map((c: any) => <option key={c.name} value={c.name}>{c.name}</option>)}
+          </select>
+        </Field>
+      </Modal>
+    </div>
   )
 }
