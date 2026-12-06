@@ -1,7 +1,8 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, updateBalance, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
 import type { ChatInputCommandInteraction } from 'discord.js'
 import type { BotCommand } from '../types'
+import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
 
 const command: BotCommand = {
   data: new SlashCommandBuilder()
@@ -31,27 +32,16 @@ const command: BotCommand = {
       return
     }
 
-    if (Number(senderProfile.balance) < amount) {
-      await interaction.reply('Solde insuffisant.')
-      return
-    }
-
-    // Use a simple transaction logic (Supabase doesn't have multi-table transactions in the client-side library easily, would need a RPC)
-    // For now, we'll do sequential updates
     const transferAmount = Math.round(Number(amount) * 100) / 100
-    await supabase.from('profiles').update({ balance: Math.round((Number(senderProfile.balance) - transferAmount) * 100) / 100 }).eq('id', senderProfile.id)
-    await supabase.from('profiles').update({ balance: Math.round((Number(targetProfile.balance) + transferAmount) * 100) / 100 }).eq('id', targetProfile.id)
-
-    // Create transaction record
-    await supabase.from('transactions').insert([
-      {
-        from_user_id: senderProfile.id,
-        to_user_id: targetProfile.id,
-        amount: transferAmount,
-        type: 'transfer',
-        description: `Transfert vers ${targetUser.username}`,
+    try {
+      await transfer(senderProfile.id, targetProfile.id, transferAmount, `Transfert vers ${targetUser.username}`)
+    } catch (e) {
+      if (e instanceof MoneyError) {
+        await interaction.reply(e.userMessage)
+        return
       }
-    ])
+      throw e
+    }
 
     await interaction.reply(`Vous avez envoyé **${transferAmount}€** à ${targetUser.username}.`)
     return

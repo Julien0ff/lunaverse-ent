@@ -1,24 +1,9 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, updateBalance, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
 import type { ModalSubmitInteraction } from 'discord.js'
 
 /** Modal handlers (moved verbatim from the interactionCreate listener). */
 export async function handleModal(interaction: ModalSubmitInteraction): Promise<unknown> {
-    if (interaction.customId === 'house_request_modal') {
-      const profile = await getProfile(interaction.user.id)
-      if (!profile) return interaction.reply({ content: '❌ Erreur profil.', ephemeral: true })
-
-      const name = interaction.fields.getTextInputValue('name')
-
-      const { data: existing } = await supabase.from('houses').select('id').eq('owner_id', profile.id).maybeSingle()
-      if (existing) return interaction.reply({ content: '❌ Vous avez déjà une maison ou une demande en cours.', ephemeral: true })
-
-      const { error } = await supabase.from('houses').insert([{ owner_id: profile.id, name, status: 'pending' }])
-      if (error) return interaction.reply({ content: '❌ Erreur lors de l\'enregistrement.', ephemeral: true })
-
-      await interaction.reply({ content: `✅ Votre demande pour la maison **"${name}"** a été envoyée ! Elle sera validée prochainement par l'administration.`, ephemeral: true })
-      return
-    }
 
     if (interaction.customId === 'modal_profil_edit_infos') {
       const targetProfile = await getProfile(interaction.user.id)

@@ -1,5 +1,5 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, updateBalance, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from './context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from './context'
 
 /** Supabase Realtime listeners started on ready (moved verbatim). */
 export function startRealtime() {
@@ -157,93 +157,6 @@ export function startRealtime() {
           }
         }
       } catch (err) { console.error('timetable realtime alert error', err) }
-    })
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'houses' }, async (payload: any) => {
-      try {
-        const house = payload.new
-        const oldHouse = payload.old
-
-        // Only trigger if status changed to active and no channel exists yet
-        if (house.status === 'active' && !house.discord_channel_id) {
-          const { data: owner } = await supabase.from('profiles').select('discord_id, username').eq('id', house.owner_id).single()
-          if (!owner?.discord_id) return
-
-          const categoryId = await getServerSetting('house_category_id')
-          const guild = client.guilds.cache.first() // Assuming single guild bot for simplicity or find guild by member
-          if (!guild) return
-
-          const member = await guild.members.fetch(owner.discord_id).catch(() => null)
-          if (!member) return
-
-          // Create private channel
-          const channelName = `🏠-${house.name.toLowerCase().replace(/\s+/g, '-')}`.substring(0, 32)
-          const channel = await guild.channels.create({
-            name: channelName,
-            type: ChannelType.GuildText,
-            parent: categoryId || null,
-            permissionOverwrites: [
-              { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }, // Hide for everyone
-              { id: owner.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles] }
-            ]
-          })
-
-          // Update DB
-          await supabase.from('houses').update({ discord_channel_id: channel.id }).eq('id', house.id)
-
-          // Welcome message & Owner Panel
-          const embed = new EmbedBuilder()
-            .setTitle(`🏠 Bienvenue dans votre maison : ${house.name}`)
-            .setDescription(`Félicitations <@${owner.discord_id}>, votre demande de propriété a été acceptée !\n\n**Panneau du Propriétaire :**\nUtilisez les boutons ci-dessous pour gérer votre maison. Vous pouvez aussi gérer les accès avancés et vos meubles (DLCs) directement sur l'ENT.`)
-            .setColor(SUCCESS)
-            .setThumbnail(member.user.displayAvatarURL())
-
-          const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-            new ButtonBuilder().setCustomId(`house_manage_whitelist|${house.id}`).setLabel('Whitelist').setStyle(ButtonStyle.Primary).setEmoji('✅'),
-            new ButtonBuilder().setCustomId(`house_manage_blacklist|${house.id}`).setLabel('Blacklist').setStyle(ButtonStyle.Danger).setEmoji('⛔'),
-            new ButtonBuilder().setLabel('Accéder à l\'ENT').setStyle(ButtonStyle.Link).setURL('https://ent.lunaverse.fr')
-          )
-
-          await channel.send({ content: `<@${owner.discord_id}>`, embeds: [embed], components: [row] })
-        }
-
-        // PERMISSION SYNC (on any update if channel exists)
-        if (house.discord_channel_id) {
-          const guild = client.guilds.cache.first()
-          if (!guild) return
-          const channel = await guild.channels.fetch(house.discord_channel_id).catch(() => null)
-          if (channel && channel.isTextBased()) {
-            const { data: owner } = await supabase.from('profiles').select('discord_id').eq('id', house.owner_id).single()
-            const { data: members } = await supabase.from('profiles').select('discord_id').in('id', house.members || [])
-            const { data: blacklist } = await supabase.from('profiles').select('discord_id').in('id', house.blacklist || [])
-            const { data: adminRoles } = await supabase.from('roles').select('discord_role_id').eq('name', 'admin') // Assuming 'admin' is the staff role name
-
-            const overwrites: any[] = [
-              { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] }
-            ]
-
-            // Add Staff Access
-            for (const admin of (adminRoles || [])) {
-              if (admin.discord_role_id) {
-                overwrites.push({ id: admin.discord_role_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })
-              }
-            }
-
-            if (owner?.discord_id) {
-              overwrites.push({ id: owner.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ManageMessages] })
-            }
-
-            for (const m of (members || [])) {
-              if (m.discord_id) overwrites.push({ id: m.discord_id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles] })
-            }
-
-            for (const b of (blacklist || [])) {
-              if (b.discord_id) overwrites.push({ id: b.discord_id, deny: [PermissionFlagsBits.ViewChannel] })
-            }
-
-            await (channel as any).permissionOverwrites.set(overwrites)
-          }
-        }
-      } catch (err) { console.error('house sync relay fail', err) }
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, async (payload: any) => {
       // A new user just logged into the ENT for the first time → sync their Discord roles

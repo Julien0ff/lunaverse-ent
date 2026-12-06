@@ -8,8 +8,6 @@ const ALLOWED = new Set([
   // Profile creation sets the starting balance once.
   'app/api/auth/discord/route.ts',
 ])
-// TEMPORARY (chantier 1): the bot is migrated to money.ts in Task 7, which removes this.
-const NOT_YET_MIGRATED = /^(lib\/discord-bot\.ts|bot\/)/
 
 // Any insert/update/upsert payload that sets balance or dirty_balance means
 // "money moved outside money.ts". Matched across lines.
@@ -28,7 +26,7 @@ describe('money invariants', () => {
     const offenders: string[] = []
     for (const file of walk(SRC)) {
       const rel = path.relative(SRC, file)
-      if (ALLOWED.has(rel) || NOT_YET_MIGRATED.test(rel)) continue
+      if (ALLOWED.has(rel)) continue
       const text = readFileSync(file, 'utf8')
       for (const m of text.matchAll(WRITE)) {
         const line = text.slice(0, m.index).split('\n').length

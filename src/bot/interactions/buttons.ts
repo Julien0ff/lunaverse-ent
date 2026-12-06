@@ -1,6 +1,7 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, updateBalance, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
 import type { ButtonInteraction } from 'discord.js'
+import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
 
 /** Button handlers (moved verbatim from the interactionCreate listener). */
 export async function handleButton(interaction: ButtonInteraction): Promise<unknown> {
@@ -108,28 +109,13 @@ export async function handleButton(interaction: ButtonInteraction): Promise<unkn
       }
 
       const amount = 50
-      await supabase.from('profiles').update({ balance: Number(profile.balance) + amount, last_daily: now.toISOString() }).eq('id', profile.id)
-      await supabase.from('transactions').insert([{ from_user_id: null, to_user_id: profile.id, amount, type: 'daily', description: 'Récompense Daily (Discord DM)' }])
+      try {
+        await claimDaily(profile.id, amount)
+      } catch (e) {
+        if (e instanceof MoneyError) return interaction.reply({ content: `⏳ ${e.userMessage}`, ephemeral: true })
+        throw e
+      }
       await interaction.update({ content: `🎉 Vous avez récupéré **${amount}€** !`, components: [] })
-      return
-    }
-    if (interaction.customId === 'house_request_start') {
-      const profile = await getProfile(interaction.user.id)
-      if (!profile) return interaction.reply({ content: '❌ Vous devez être inscrit sur l\'ENT pour demander une maison.', ephemeral: true })
-
-      const modal = new ModalBuilder()
-        .setCustomId('house_request_modal')
-        .setTitle('Demande de Maison')
-
-      const tName = new TextInputBuilder()
-        .setCustomId('name')
-        .setLabel('Nom de votre maison / projet')
-        .setPlaceholder('Ex: Villa de Julien / Bureau de l\'Union...')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true)
-
-      modal.addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(tName))
-      await interaction.showModal(modal)
       return
     }
 

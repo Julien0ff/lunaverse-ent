@@ -114,25 +114,6 @@ export async function isAdmin(discordId: string, interaction?: any): Promise<boo
   return (userRoles || []).some((ur: any) => ur.role?.name === 'admin')
 }
 
-export async function updateBalance(profileId: string, amount: number) {
-  const { data: currentProfile } = await supabase
-    .from('profiles')
-    .select('balance')
-    .eq('id', profileId)
-    .single()
-
-  if (!currentProfile) return null
-
-  const { data, error } = await supabase
-    .from('profiles')
-    .update({ balance: Number(currentProfile.balance) + amount })
-    .eq('id', profileId)
-    .select()
-    .single()
-
-  if (error) return null
-  return data
-}
 
 
 // Synchronization function: status and roles

@@ -1,5 +1,6 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, updateBalance, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from './context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from './context'
+import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
 
 /** Periodic jobs started on ready (moved verbatim). */
 export function startSchedulers() {
@@ -33,16 +34,13 @@ export function startSchedulers() {
 
           if (total <= 0) continue
 
-          await supabase.from('profiles').update({
-            balance: Number(profile.balance) + total,
-            last_salary: now.toISOString()
-          }).eq('id', profile.id)
-
-          await supabase.from('transactions').insert([{
-            from_user_id: null, to_user_id: profile.id,
-            amount: total, type: 'salary',
-            description: 'Salaire hebdomadaire automatique (Lundi)'
-          }])
+          try {
+            // Atomic and once per period: the web cron and this job cannot both pay.
+            await paySalary(profile.id, total, sixDaysAgo)
+          } catch (e) {
+            if (e instanceof MoneyError && e.code === 'ALREADY_CLAIMED') continue
+            throw e
+          }
 
           console.log(`  → ${profile.username}: +${total}€`)
         }
@@ -151,44 +149,12 @@ export function startSchedulers() {
     }
 
 
-    // ── Process Pending Transactions ─────────────────────────
+    // ── Settle legacy delayed transfers ("PENDING: …" rows from the old site) ──
     try {
-      const { data: pendingTxs } = await supabase
-        .from('transactions')
-        .select('*, from_user:profiles!from_user_id(username, nickname_rp)')
-        .like('description', 'PENDING:%')
-
-      for (const tx of pendingTxs || []) {
-        const createdDate = new Date(tx.created_at)
-        const now = new Date()
-        // Process after 45 seconds (to ensure it feels like "around 1 min" or slightly less for better UX)
-        if (now.getTime() - createdDate.getTime() > 45_000) {
-          if (tx.to_user_id && tx.amount > 0) {
-            const { data: recipient } = await supabase.from('profiles').select('balance, username').eq('id', tx.to_user_id).single()
-            if (recipient) {
-              const newBalance = Math.round((recipient.balance + tx.amount) * 100) / 100
-              await supabase.from('profiles').update({ balance: newBalance }).eq('id', tx.to_user_id)
-
-              // Mark as completed
-              const cleanDesc = tx.description.replace('PENDING: ', '')
-              await supabase.from('transactions').update({ description: cleanDesc }).eq('id', tx.id)
-
-              // Notify recipient
-              const senderName = tx.from_user?.nickname_rp || tx.from_user?.username || 'Un utilisateur'
-              const embed = new EmbedBuilder()
-                .setTitle('💸 Virement Reçu')
-                .setColor(0x57F287) // Success Green
-                .setDescription(`**${senderName}** vous a envoyé **${tx.amount}€** via virement bancaire.`)
-                .setTimestamp()
-
-              await sendDM(tx.to_user_id, embed)
-              console.log(`✅ Processed pending transfer: ${tx.id} (${tx.amount}€ to ${recipient.username})`)
-            }
-          }
-        }
-      }
+      const settled = await settlePendingTransfers()
+      if (settled > 0) console.log(`✅ Settled ${settled} pending transfer(s).`)
     } catch (err) {
-      console.error('Failed to process pending transactions:', err)
+      console.error('Failed to settle pending transfers:', err)
     }
 
     // ── Automated Timetable & Course Announcements Scheduler ──

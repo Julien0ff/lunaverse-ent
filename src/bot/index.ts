@@ -5,7 +5,10 @@
 import { commands } from './commands'
 
 async function main() {
-  const { client } = await import('./context')
+  const { client, supabase } = await import('./context')
+  const { setMoneyClient } = await import('@/lib/money')
+  // Money moves through the same SQL functions as the site, with the bot's service-role client.
+  setMoneyClient(supabase)
   await import('./events/ready')
   await import('./events/members')
   await import('./events/discord-activity')

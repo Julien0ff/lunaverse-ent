@@ -1,11 +1,11 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
-import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, updateBalance, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
+import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
 import type { AutocompleteInteraction } from 'discord.js'
 
 /** Autocomplete handlers (moved verbatim from the interactionCreate listener). */
 export async function handleAutocomplete(interaction: AutocompleteInteraction): Promise<unknown> {
     const focusedValue = interaction.options.getFocused()
-    if (interaction.commandName === 'buy' || interaction.commandName === 'utiliser') {
+    if (interaction.commandName === 'utiliser') {
       try {
         const profile = await getProfile(interaction.user.id)
         if (interaction.commandName === 'utiliser' && profile) {
