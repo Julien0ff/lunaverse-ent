@@ -94,8 +94,21 @@ src/
 │   ├── supabase.ts           ← Client navigateur (createBrowserClient)
 │   ├── supabase-server.ts    ← Client serveur (createServerClient)
 │   ├── supabase-admin.ts     ← Client admin (service role, bypass RLS)
-│   └── discord-bot.ts        ← Bot Discord complet
+│   └── money.ts              ← Seul point d'entrée pour l'argent (site + bot)
+├── bot/                      ← Bot Discord (npm run bot)
+│   ├── index.ts              ← Démarrage, routage des interactions
+│   ├── context.ts            ← Clients Supabase/Discord partagés, helpers
+│   ├── commands/             ← Une commande slash par fichier
+│   ├── interactions/         ← Boutons, modales, menus, autocomplétion
+│   ├── events/               ← ready, membres, présence, messages
+│   ├── realtime.ts           ← Écoute Supabase Realtime
+│   └── schedulers.ts         ← Tâches périodiques
 └── middleware.ts             ← Rafraîchit les cookies Supabase
+supabase/
+├── migrations/               ← Migrations à exécuter (dans l'ordre)
+├── optional/                 ← Scripts facultatifs (ex. suppression LunaMatch)
+└── legacy/                   ← Anciennes migrations, déjà appliquées
+tests/db/                     ← Tests des fonctions SQL (Postgres en Docker)
 ```
 
 ---
@@ -107,16 +120,14 @@ src/
 | `/solde` | Voir son solde |
 | `/envoie @user montant` | Transférer de l'argent |
 | `/daily` | Récompense quotidienne (50€) |
-| `/salaire` | Percevoir le salaire hebdomadaire |
 | `/historique` | 5 dernières transactions |
-| `/slots mise` | Machine à sous |
-| `/dice mise high/low` | Dés |
-| `/flip mise heads/tails` | Pile ou face |
-| `/boutique` | Voir les articles disponibles |
-| `/buy article` | Acheter un article |
-| `/feed` | 5 derniers posts |
-| `/give @user montant` | **[Admin]** Donner de l'argent |
+| `/inventaire`, `/utiliser article` | Objets achetés sur l'ENT |
+| `/frigo`, `/four` | Équipements de la maison (dans un salon de maison) |
+| `/profil`, `/leaderboard` | Profil et classement |
+| `/couple`, `/hug`, `/kiss` | Social |
 | `/addrole @user role` | **[Admin]** Assigner un rôle RP |
+
+Casino, boutique, salaire et dons se font sur l'ENT.
 
 ### Rôles RP `/addrole`
 
@@ -128,6 +139,37 @@ Les rôles sont stockés dans la table `roles` de Supabase. Créez-les dans **Su
 | `prof` | ID du rôle Discord prof | 500 | 0 | #5865F2 |
 | `eleve` | ID du rôle Discord élève | 0 | 100 | #57F287 |
 | `cpe` | ID du rôle Discord CPE | 400 | 0 | #FEE75C |
+
+---
+
+## 🧪 Tests
+
+```bash
+npm test          # tests unitaires (Vitest)
+npm run test:db   # fonctions d'argent sur un Postgres jetable (Docker requis)
+```
+
+Tout mouvement d'argent passe par `src/lib/money.ts`, qui appelle les fonctions SQL `money_*`
+(vérification du solde + écriture + historique en une seule transaction). Un test empêche
+toute écriture directe de `balance` ailleurs.
+
+---
+
+## 🚢 Mise en production
+
+Toujours dans cet ordre :
+
+1. **Migration SQL** : exécuter chaque nouveau fichier de `supabase/migrations/` dans
+   Supabase > SQL Editor. Les migrations sont idempotentes (relançables sans risque).
+2. **Site** : pousser sur `main` → déploiement Vercel automatique. Vérifier qu'il passe `Ready`.
+3. **Bot** : redémarrer le serveur Pterodactyl (`index.js` lance `npm run bot`). Au démarrage,
+   le bot réenregistre ses commandes slash (les commandes retirées disparaissent).
+
+Démarrage à blanc du bot (charge tous les modules sans se connecter) :
+
+```bash
+BOT_DRY_RUN=1 npm run bot   # affiche "commands: <n>"
+```
 
 ---
 
