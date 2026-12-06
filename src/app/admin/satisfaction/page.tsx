@@ -180,7 +180,7 @@ export default function SatisfactionListPage() {
                 <h2 className="mb-4 text-[16px] font-bold text-lv-text">Inscription <span className="font-normal text-lv-muted">· {stats.total} réponse{stats.total > 1 ? 's' : ''}</span></h2>
                 <div className="space-y-4">
                   <Bar label="Simplicité" value={parseFloat(stats.avgRegSimp)} max={10} suffix=" / 10" />
-                  <Bar label="Rapidité" value={parseFloat(stats.avgRegSpeed)} max={10} suffix=" / 10" />
+                  <Bar label="Accueil sur Discord" value={parseFloat(stats.avgRegSpeed)} max={10} suffix=" / 10" />
                 </div>
               </Card>
               <Card index={1}>

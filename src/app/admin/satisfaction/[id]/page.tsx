@@ -2,9 +2,51 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
+import { Spinner } from '@/components/ui/Spinner'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import clsx from 'clsx'
+
+/** 1–10 rating as a row of pressable numbers. */
+function Scale({ label, value, onChange }: { label: string; value?: number | null; onChange: (n: number) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-[14px] font-semibold text-lv-text-2">{label}</legend>
+      <div className="grid grid-cols-10 gap-1">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map(n => (
+          <button key={n} type="button" onClick={() => onChange(n)} aria-pressed={value === n}
+            className={clsx('lv-press h-11 rounded-[10px] text-[14px] font-bold tabular-nums transition-colors',
+              value === n ? 'bg-[var(--lv-accent)] text-white' : value != null && n < value ? 'bg-[rgba(51,70,255,.22)] text-lv-text' : 'bg-[var(--lv-active)] text-lv-text-2 hover:text-lv-text')}>
+            {n}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+/** Two-option toggle. */
+function Pick<T>({ label, value, options, onChange }: { label: string; value: T; options: [T, string, React.ReactNode?][]; onChange: (v: T) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-[14px] font-semibold text-lv-text-2">{label}</legend>
+      <div className="grid grid-cols-2 gap-1.5">
+        {options.map(([v, text, icon]) => (
+          <button key={String(v)} type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+            className={clsx('lv-press flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] text-[14px] font-semibold',
+              value === v ? 'bg-[var(--lv-accent)] text-white' : 'bg-[var(--lv-active)] text-lv-text-2 hover:text-lv-text')}>
+            {icon}{text}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
 
 export default function SatisfactionDetailPage() {
   const params = useParams()
@@ -108,232 +150,113 @@ export default function SatisfactionDetailPage() {
     }
   }
 
-  if (loading) return <div className="p-20 text-center animate-pulse">Chargement...</div>
-  if (!form) return <div className="p-20 text-center text-lv-negative">Questionnaire introuvable</div>
+  if (loading) return (
+    <div className="max-w-5xl">
+      <Skeleton className="mb-6 h-10 w-72 rounded-xl" />
+      <div className="grid gap-4 lg:grid-cols-[300px_1fr]"><Skeleton className="h-60 rounded-[var(--lv-r-card)]" /><Skeleton className="h-[560px] rounded-[var(--lv-r-card)]" /></div>
+    </div>
+  )
+  if (!form) return <EmptyBlock icon="paper" title="Questionnaire introuvable" action={<Link href="/admin/satisfaction" className="btn btn-ghost">Retour à la liste</Link>} />
+
+  const done = form.status === 'completed'
 
   return (
-    <div className=" max-w-4xl mx-auto pb-32 px-4 sm:px-6 lg:px-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 lv-rise">
-        <div className="flex items-center gap-4">
-          <Link href="/admin/satisfaction" className="w-10 h-10 rounded-xl bg-[var(--lv-active)] flex items-center justify-center hover:bg-[var(--lv-active)] transition-colors">
-            <Papicon name="chevron-left" size={20} className="text-lv-text" />
-          </Link>
-          <div>
-            <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text flex items-center gap-3">
-              Questionnaire de Satisfaction
-              <span className={clsx("text-sm px-3 py-1 rounded-full border uppercase tracking-[.06em]", {
- 'text-lv-positive border-transparent bg-[rgba(126,224,168,.12)]': form.status === 'completed',
- 'text-lv-muted border-lv-line bg-[var(--lv-active)]': form.status === 'draft'
- })}>
-                {form.status === 'completed' ? 'Clôturé' : 'Brouillon'}
-              </span>
-            </h1>
-          </div>
-        </div>
-        <div className="flex gap-3">
-          <button onClick={handleDelete} className="btn bg-[rgba(255,138,138,.12)] text-lv-negative hover:bg-[rgba(255,138,138,.12)] border border-transparent px-4">
-            <Papicon name="trash" size={20} />
-          </button>
-          <button onClick={() => handleSave()} disabled={saving} className="btn btn-primary px-6 ">
-            <Papicon name="check" size={20} />
-            {saving ? 'Sauvegarde...' : 'Sauvegarder Brouillon'}
-          </button>
-        </div>
+    <div className="max-w-5xl">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <Link href="/admin/satisfaction" aria-label="Retour aux questionnaires" className="flex h-11 w-11 items-center justify-center rounded-xl bg-lv-card text-lv-text-2 hover:bg-lv-card-hover hover:text-lv-text">
+          <Papicon name="chevron-left" size={20} />
+        </Link>
+        <h1 className="mr-auto flex flex-wrap items-center gap-2 text-[28px] font-extrabold tracking-[-.02em] text-lv-text md:text-[32px]">
+          Questionnaire <Badge tone={done ? 'positive' : 'neutral'}>{done ? 'Clôturé' : 'Brouillon'}</Badge>
+        </h1>
+        <button onClick={handleDelete} aria-label="Supprimer le questionnaire" className="flex h-11 w-11 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card hover:text-lv-negative">
+          <Papicon name="trash" size={18} />
+        </button>
+        <button onClick={() => handleSave()} disabled={saving} className="btn btn-ghost disabled:opacity-50">{saving ? <Spinner /> : 'Enregistrer'}</button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Infos */}
-        <div className="space-y-6 lg:col-span-1">
-          <div className="glass-card">
-            <h3 className="text-sm font-bold text-lv-muted uppercase tracking-[.06em] mb-4 flex items-center gap-2">
-              <Papicon name="user" size={16} className="text-lv-accent" /> Utilisateur ciblé
-            </h3>
-
-            {form.profile && (
-              <div className="flex items-center gap-4 mb-6 p-4 rounded-xl bg-[var(--lv-active)] border border-lv-line">
-                {form.profile.avatar_url ? (
-                  <img src={form.profile.avatar_url} alt="" className="w-12 h-12 rounded-full " />
-                ) : (
-                  <div className="w-12 h-12 rounded-full bg-[var(--lv-accent)] flex items-center justify-center text-xl font-bold ">
-                    {form.profile.username?.[0] || '?'}
-                  </div>
-                )}
-                <div>
-                  <div className="font-bold text-lv-text text-lg">{form.profile.nickname_rp || form.profile.username}</div>
-                  <div className="text-sm text-lv-muted">@{form.profile.username}</div>
-                </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] lg:items-start">
+        <Card index={0} className="lg:sticky lg:top-6">
+          <h2 className="mb-3 text-[16px] font-bold text-lv-text">Personne interrogée</h2>
+          {form.profile && (
+            <div className="mb-4 flex items-center gap-3 rounded-[14px] bg-[var(--lv-active)] p-3">
+              {form.profile.avatar_url
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={form.profile.avatar_url} alt="" className="h-10 w-10 rounded-full object-cover" />
+                : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-lv-card text-[14px] font-bold uppercase text-lv-text-2">{form.profile.username?.[0] || '?'}</span>}
+              <div className="min-w-0">
+                <p className="truncate text-[15px] font-semibold text-lv-text">{form.profile.nickname_rp || form.profile.username}</p>
+                <p className="truncate text-[12px] text-lv-muted">@{form.profile.username}</p>
+              </div>
+            </div>
+          )}
+          <div className="relative">
+            <label htmlFor="sat-search" className="mb-2 block text-[14px] font-semibold text-lv-text-2">{form.profile ? 'Changer de membre' : 'Chercher un membre Discord'}</label>
+            <div className="relative">
+              <Papicon name="search" size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lv-muted" />
+              <input id="sat-search" type="search" autoComplete="off" className="lv-input !pl-10"
+                value={searchQuery || (form.target_discord_id === 'pending_selection' ? '' : form.target_discord_id) || ''}
+                onChange={e => handleSearch(e.target.value)} placeholder="3 lettres minimum" />
+              {searching && <Spinner className="absolute right-3 top-1/2 -translate-y-1/2" />}
+            </div>
+            {searchResults.length > 0 && (
+              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+                {searchResults.map((m: any) => (
+                  <button key={m.user.id} type="button" onClick={() => selectCandidate(m)} className="flex min-h-[52px] w-full items-center gap-3 px-3 text-left hover:bg-lv-card-hover">
+                    {m.user.avatar
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={`https://cdn.discordapp.com/avatars/${m.user.id}/${m.user.avatar}.png`} alt="" className="h-8 w-8 rounded-full" />
+                      : <span className="h-8 w-8 rounded-full bg-[var(--lv-active)]" />}
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-semibold text-lv-text">{m.user.global_name || m.user.username}</p>
+                      <p className="truncate text-[12px] text-lv-muted">{m.user.username}</p>
+                    </div>
+                  </button>
+                ))}
               </div>
             )}
-            
-            {/* Candidate Search */}
-            <div className="mb-4 relative">
-              <label className="text-xs font-bold text-lv-muted uppercase mb-1 block">Rechercher un membre Discord</label>
-              <div className="relative">
-                <Papicon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-lv-muted" />
-                <input 
-                  type="text" 
-                  value={searchQuery || (form.target_discord_id === 'pending_selection' ? '' : form.target_discord_id) || ''}
-                  onChange={e => handleSearch(e.target.value)}
-                  className="lv-input pl-10"
-                  placeholder="Rechercher sur le Discord..."
-                />
-              </div>
-              {searchResults.length > 0 && (
-                <div className="absolute z-10 top-full left-0 right-0 mt-2 p-2 bg-[#1E1F22] rounded-xl border border-lv-line max-h-60 overflow-y-auto">
-                  {searchResults.map((m: any) => (
-                    <button
-                      key={m.user.id}
-                      onClick={() => selectCandidate(m)}
-                      className="w-full text-left p-2 rounded-lg hover:bg-[var(--lv-active)] flex items-center gap-3 transition-colors"
-                    >
-                      {m.user.avatar ? (
-                        <img src={`https://cdn.discordapp.com/avatars/${m.user.id}/${m.user.avatar}.png`} alt="" className="w-8 h-8 rounded-full" />
-                      ) : (
-                        <div className="w-8 h-8 rounded-full bg-[var(--lv-accent)] flex items-center justify-center text-xs font-bold">?</div>
-                      )}
-                      <div>
-                        <div className="font-bold text-lv-text text-sm">{m.user.global_name || m.user.username}</div>
-                        <div className="text-xs text-lv-muted">{m.user.username}</div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
-        </div>
+        </Card>
 
-        {/* Right Column: Questions */}
-        <div className="space-y-6 lg:col-span-2">
-          <div className="glass-card mb-6">
-            <h3 className="text-sm font-bold text-lv-muted uppercase tracking-[.06em] mb-6 border-b border-lv-line pb-4">1. Inscription & Arrivée</h3>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase mb-3 block">Simplicité de l'inscription (1 à 10)</label>
-                <div className="flex flex-wrap gap-2">
-                  {[1,2,3,4,5,6,7,8,9,10].map(n => (
-                    <button key={n}
-                      onClick={() => setForm({...form, q_reg_simplicity: n})}
-                      className={clsx("w-10 h-10 rounded-lg font-bold transition-all",
- form.q_reg_simplicity === n ? "bg-[var(--lv-accent)] text-lv-text scale-110 " : "bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]"
- )}
-                    >{n}</button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase mb-3 block">Accueil sur le Serveur Discord (1 à 10)</label>
-                <div className="flex flex-wrap gap-2">
-                  {[1,2,3,4,5,6,7,8,9,10].map(n => (
-                    <button key={n}
-                      onClick={() => setForm({...form, q_reg_speed: n})}
-                      className={clsx("w-10 h-10 rounded-lg font-bold transition-all",
- form.q_reg_speed === n ? "bg-[rgba(126,224,168,.16)] text-lv-text scale-110 " : "bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]"
- )}
-                    >{n}</button>
-                  ))}
-                </div>
-              </div>
+        <div className="space-y-4">
+          <Card index={1}>
+            <h2 className="mb-4 text-[16px] font-bold text-lv-text"><span className="text-lv-muted">1 ·</span> Inscription et arrivée</h2>
+            <div className="space-y-5">
+              <Scale label="Simplicité de l’inscription" value={form.q_reg_simplicity} onChange={n => setForm({ ...form, q_reg_simplicity: n })} />
+              <Scale label="Accueil sur le serveur Discord" value={form.q_reg_speed} onChange={n => setForm({ ...form, q_reg_speed: n })} />
             </div>
-          </div>
+          </Card>
 
-          <div className="glass-card mb-6">
-            <h3 className="text-sm font-bold text-lv-muted uppercase tracking-[.06em] mb-6 border-b border-lv-line pb-4">2. Expérience Pronote</h3>
-            
-            <div className="flex flex-col gap-8 mb-6">
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase mb-3 block">Appareil Principal</label>
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <button 
-                    onClick={() => setForm({...form, q_pronote_device: 'PC'})}
-                    className={clsx("flex-1 p-4 rounded-xl border-2 flex items-center justify-center gap-3 font-bold transition-all", 
- form.q_pronote_device === 'PC' ? "border-lv-line bg-[var(--lv-active)] text-lv-text" : "border-transparent bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]"
- )}
-                  >
-                    <Papicon name="grid" size={20} /> Ordinateur
-                  </button>
-                  <button 
-                    onClick={() => setForm({...form, q_pronote_device: 'Mobile'})}
-                    className={clsx("flex-1 p-4 rounded-xl border-2 flex items-center justify-center gap-3 font-bold transition-all", 
- form.q_pronote_device === 'Mobile' ? "border-transparent bg-[rgba(254,231,92,.1)] text-lv-text" : "border-transparent bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]"
- )}
-                  >
-                    <Papicon name="phone" size={20} /> Téléphone
-                  </button>
-                </div>
+          <Card index={2}>
+            <h2 className="mb-4 text-[16px] font-bold text-lv-text"><span className="text-lv-muted">2 ·</span> Pronote</h2>
+            <div className="space-y-5">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Pick label="Appareil principal" value={form.q_pronote_device} onChange={v => setForm({ ...form, q_pronote_device: v })}
+                  options={[['PC', 'Ordinateur', <Papicon key="g" name="grid" size={18} />], ['Mobile', 'Téléphone', <Papicon key="p" name="phone" size={18} />]]} />
+                <Pick label="La connexion a marché ?" value={form.q_pronote_worked} onChange={v => setForm({ ...form, q_pronote_worked: v })}
+                  options={[[true, 'Oui'], [false, 'Non, ça bloque']]} />
               </div>
-
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase mb-3 block">Connexion Réussie ?</label>
-                <div className="flex flex-col sm:flex-row gap-4">
-                  <button 
-                    onClick={() => setForm({...form, q_pronote_worked: true})}
-                    className={clsx("flex-1 p-4 rounded-xl border-2 flex items-center justify-center gap-3 font-bold transition-all", 
- form.q_pronote_worked === true ? "border-transparent bg-[rgba(126,224,168,.12)] text-lv-text" : "border-transparent bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]"
- )}
-                  >
-                    Oui, ça marche
-                  </button>
-                  <button 
-                    onClick={() => setForm({...form, q_pronote_worked: false})}
-                    className={clsx("flex-1 p-4 rounded-xl border-2 flex items-center justify-center gap-3 font-bold transition-all", 
- form.q_pronote_worked === false ? "border-transparent bg-[rgba(255,138,138,.12)] text-lv-text" : "border-transparent bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]"
- )}
-                  >
-                    Non, ça bloque
-                  </button>
-                </div>
-              </div>
+              <Field id="q-pronote" label="Bugs ou suggestions">
+                <textarea id="q-pronote" value={form.q_pronote_exp || ''} onChange={e => setForm({ ...form, q_pronote_exp: e.target.value })} placeholder="Ressenti, problèmes rencontrés…" className="lv-input min-h-[90px]" />
+              </Field>
             </div>
+          </Card>
 
-            <div>
-              <label className="text-xs font-bold text-lv-muted uppercase mb-2 block">Bugs ou suggestions sur Pronote</label>
-              <textarea 
-                value={form.q_pronote_exp || ''}
-                onChange={e => setForm({...form, q_pronote_exp: e.target.value})}
-                className="lv-input min-h-[100px]"
-                placeholder="Ressenti sur l'interface, problèmes rencontrés..."
-              />
+          <Card index={3}>
+            <h2 className="mb-4 text-[16px] font-bold text-lv-text"><span className="text-lv-muted">3 ·</span> L’ENT en général</h2>
+            <div className="space-y-4">
+              <Field id="q-likes" label="Ce qui plaît le plus">
+                <textarea id="q-likes" value={form.q_ent_likes || ''} onChange={e => setForm({ ...form, q_ent_likes: e.target.value })} placeholder="Fonctionnalités préférées…" className="lv-input min-h-[90px]" />
+              </Field>
+              <Field id="q-improve" label="Ce qui manque ou pourrait être mieux">
+                <textarea id="q-improve" value={form.q_ent_improvements || ''} onChange={e => setForm({ ...form, q_ent_improvements: e.target.value })} placeholder="Ressenti libre…" className="lv-input min-h-[90px]" />
+              </Field>
             </div>
-          </div>
+          </Card>
 
-          <div className="glass-card mb-6">
-            <h3 className="text-sm font-bold text-lv-muted uppercase tracking-[.06em] mb-6 border-b border-lv-line pb-4">3. L'ENT Global</h3>
-            
-            <div className="space-y-6">
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase mb-2 block">Ce qui vous plaît le plus</label>
-                <textarea 
-                  value={form.q_ent_likes || ''}
-                  onChange={e => setForm({...form, q_ent_likes: e.target.value})}
-                  className="lv-input min-h-[100px]"
-                  placeholder="Quelles sont vos fonctionnalités préférées ?"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase mb-2 block">Ce qui manque / Améliorations possibles</label>
-                <textarea 
-                  value={form.q_ent_improvements || ''}
-                  onChange={e => setForm({...form, q_ent_improvements: e.target.value})}
-                  className="lv-input min-h-[100px]"
-                  placeholder="Qu'est-ce qu'on pourrait faire de mieux ? (Ressenti global libre...)"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Final Actions */}
-          <div className="glass-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <p className="text-lv-muted text-sm">N'oubliez pas d'enregistrer vos modifications.</p>
-            <button 
-              onClick={() => handleSave({ status: 'completed' })}
-              className="btn bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent hover:bg-[rgba(126,224,168,.12)] px-8 w-full md:w-auto"
-            >
-              <Papicon name="check" size={20} />
-              Clôturer et Archiver
-            </button>
+          <div className="flex flex-col-reverse items-stretch gap-3 rounded-[var(--lv-r-card)] bg-lv-card p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[13px] text-lv-muted">« Enregistrer » garde le brouillon. Clôturer l’archive dans les résultats.</p>
+            <button onClick={() => handleSave({ status: 'completed' })} disabled={saving} className="btn btn-primary disabled:opacity-50">Clôturer le questionnaire</button>
           </div>
         </div>
       </div>
