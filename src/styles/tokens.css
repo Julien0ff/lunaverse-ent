@@ -31,3 +31,79 @@
     --lv-base: 0ms;
   }
 }
+
+/* ─── Motion & primitives ─────────────────────────────────────────────── */
+@keyframes lv-page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lv-rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lv-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.lv-page { animation: lv-page-in var(--lv-base) var(--lv-ease) both; }
+
+.lv-rise {
+  animation: lv-rise-in var(--lv-base) var(--lv-ease) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+.lv-press { transition: transform var(--lv-fast) var(--lv-ease), background var(--lv-fast) var(--lv-ease); }
+.lv-press:active { transform: scale(.97); }
+
+.lv-skeleton {
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--lv-card) 0%, var(--lv-card-hover) 50%, var(--lv-card) 100%);
+  background-size: 200% 100%;
+  animation: lv-shimmer 1.2s linear infinite;
+}
+
+.lv-amount {
+  font-size: clamp(32px, 9vw, 56px);
+  font-weight: 800;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-card {
+  background: var(--lv-card);
+  border-radius: var(--lv-r-card);
+  padding: 22px;
+  min-width: 0;
+  color: var(--lv-text);
+}
+a.lv-card, .lv-card-link { transition: background var(--lv-fast) var(--lv-ease); }
+a.lv-card:hover, .lv-card-link:hover { background: var(--lv-card-hover); }
+
+.lv-money {
+  background: var(--lv-gradient);
+  border-radius: var(--lv-r-card);
+  padding: 26px;
+  color: #fff;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.lv-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .14);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv-page, .lv-rise { animation: none; }
+  .lv-skeleton { animation: none; }
+  .lv-press:active { transform: none; }
+}
