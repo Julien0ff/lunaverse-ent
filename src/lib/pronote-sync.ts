@@ -340,7 +340,41 @@ export async function getPronoteStatus() {
 /**
  * Exécute une synchronisation complète des cours du week-end et des devoirs depuis Pronote.
  */
+/**
+ * True when the last Pronote error means retrying makes things worse (IP
+ * suspended, PIN refused, token expired, session locked, too many failed
+ * authentications): the page-load auto-sync must wait for a manual sync.
+ */
+export function pronoteAutoSyncBlocked(lastError: unknown): boolean {
+  const e = String(lastError || '').toLowerCase()
+  return ['suspendue', 'pin', 'expiré', 'verrouillée', "erreurs d'authentification"].some(k => e.includes(k))
+}
+
+/**
+ * Runs a sync and, when it throws, stores the error with its time so the
+ * auto-sync cooldown applies (otherwise every EDT/Devoirs page load retried,
+ * which kept Pronote's authentication lockout going).
+ */
 export async function syncPronoteData() {
+  try {
+    return await runPronoteSync()
+  } catch (err: any) {
+    try {
+      const admin = createSupabaseAdmin()
+      const { data } = await admin.from('server_settings').select('value').eq('key', 'pronote_credentials').maybeSingle()
+      if (data?.value) {
+        const at = new Date().toISOString()
+        await admin.from('server_settings').update({
+          value: { ...data.value, last_error: String(err?.message || err), last_error_at: at },
+          updated_at: at,
+        }).eq('key', 'pronote_credentials')
+      }
+    } catch { /* keep the original error */ }
+    throw err
+  }
+}
+
+async function runPronoteSync() {
   const admin = createSupabaseAdmin()
   const { data: credsData } = await admin
     .from('server_settings')

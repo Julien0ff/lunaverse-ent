@@ -1,6 +1,6 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
-import { syncPronoteData } from '@/lib/pronote-sync'
+import { syncPronoteData, pronoteAutoSyncBlocked } from '@/lib/pronote-sync'
 import { NextRequest, NextResponse } from 'next/server'
 
 let lastAutoSyncHomeworkAt = 0
@@ -83,12 +83,7 @@ export async function GET(request: NextRequest) {
           const lastSyncMs = credsVal.last_synced_at ? new Date(credsVal.last_synced_at).getTime() : 0
           const lastErrorMs = credsVal.last_error_at ? new Date(credsVal.last_error_at).getTime() : 0
           const lastAttemptMs = Math.max(lastSyncMs, lastErrorMs)
-          const errLower = String(credsVal.last_error || '').toLowerCase()
-          const isBlockedOrPinError =
-            errLower.includes('suspendue') ||
-            errLower.includes('pin') ||
-            errLower.includes('expiré') ||
-            errLower.includes('verrouillée')
+          const isBlockedOrPinError = pronoteAutoSyncBlocked(credsVal.last_error)
           const cooldownElapsed = !lastAttemptMs || nowMs - lastAttemptMs > 10 * 60 * 1000
           if (forceSync || (!isBlockedOrPinError && cooldownElapsed)) {
             lastAutoSyncHomeworkAt = nowMs
