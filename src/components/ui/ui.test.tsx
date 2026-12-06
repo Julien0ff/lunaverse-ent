@@ -61,3 +61,20 @@ describe('ListRow', () => {
     expect(renderToStaticMarkup(<ListRow title="T" href="/x" />)).toContain('href="/x"')
   })
 })
+
+describe('Notice', () => {
+  it('announces errors as alerts and the rest as status', async () => {
+    const { Notice } = await import('./Notice')
+    expect(renderToStaticMarkup(<Notice tone="negative">Oups</Notice>)).toContain('role="alert"')
+    expect(renderToStaticMarkup(<Notice tone="positive">OK</Notice>)).toContain('role="status"')
+  })
+})
+
+describe('EmptyBlock', () => {
+  it('shows the title and optional action', async () => {
+    const { EmptyBlock } = await import('./EmptyBlock')
+    const html = renderToStaticMarkup(<EmptyBlock icon="home" title="Rien ici" action={<button>Créer</button>} />)
+    expect(html).toContain('Rien ici')
+    expect(html).toContain('Créer')
+  })
+})

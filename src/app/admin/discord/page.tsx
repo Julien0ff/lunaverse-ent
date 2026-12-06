@@ -3,6 +3,11 @@
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
 import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 
@@ -68,50 +73,28 @@ export default function AdminDiscordPage() {
     }
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
-
   return (
-    <div className="space-y-6 lv-rise max-w-4xl">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Intégration Discord
-        </h1>
-        <p className="text-lv-muted mt-2">Configurez les identifiants (IDs) des salons Discord utilisés par l'ENT.</p>
-      </div>
-
-      {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
-          <Papicon name="alert-circle" size={20} /> {msg.text}
-        </div>
-      )}
-
-      <div className="p-8 rounded-[40px] bg-white/[0.02] border border-lv-line">
-        <div className="space-y-6">
-          {DISCORD_CONFIG_KEYS.map((conf) => (
-            <div key={conf.key} className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-lv-muted uppercase tracking-wider">{conf.label}</label>
-              <input 
-                type="text" 
-                className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text focus:border-lv-line"
-                placeholder="ID du salon (ex: 123456789...)"
-                value={settings[conf.key] || ''}
-                onChange={(e) => handleChange(conf.key, e.target.value)}
-              />
-            </div>
-          ))}
-        </div>
-        
-        <div className="mt-8 flex justify-end">
-          <button 
-            onClick={handleSave} 
-            disabled={saving} 
-            className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text flex items-center gap-2 px-6 font-bold py-3 rounded-xl"
-          >
-            {saving ? <Spinner /> : <Papicon name="check" size={20} />}
-            Enregistrer les salons
-          </button>
-        </div>
-      </div>
+    <div className="max-w-3xl">
+      <PageHeader
+        title="Discord"
+        subtitle="Identifiants des salons Discord utilisés par l’ENT."
+        actions={<button onClick={handleSave} disabled={saving || loading} className="btn btn-primary">{saving ? <Spinner /> : 'Enregistrer'}</button>}
+      />
+      {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'} className="mb-4">{msg.text}</Notice>}
+      <Card index={0}>
+        {loading ? (
+          <div className="space-y-4">{DISCORD_CONFIG_KEYS.map(k => <Skeleton key={k.key} className="h-[68px] rounded-[14px]" />)}</div>
+        ) : (
+          <div className="space-y-4">
+            {DISCORD_CONFIG_KEYS.map(conf => (
+              <Field key={conf.key} id={`dc-${conf.key}`} label={conf.label}>
+                <input id={`dc-${conf.key}`} type="text" inputMode="numeric" placeholder="ID du salon, ex. 123456789012345678"
+                  value={settings[conf.key] || ''} onChange={e => handleChange(conf.key, e.target.value)} className="lv-input font-mono" />
+              </Field>
+            ))}
+          </div>
+        )}
+      </Card>
     </div>
   )
 }

@@ -2,9 +2,17 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
+import { Tabs } from '@/components/ui/Tabs'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 import Image from 'next/image'
+import { formatEuros } from '@/lib/format'
 
 interface Declaration {
   id: string
@@ -71,76 +79,60 @@ export default function AdminDeclarationsPage() {
     }
   }
 
-  return (
-    <div className="space-y-8 lv-rise max-w-6xl">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Déclarations Fiscales
-        </h1>
-        <p className="text-lv-muted mt-2">Gérez les demandes de blanchiment et les déclarations d'argent.</p>
+  const pending = declarations.filter(d => d.status === 'pending')
+  const done = declarations.filter(d => d.status !== 'pending')
+
+  const row = (dec: Declaration, i: number) => (
+    <li key={dec.id} className="lv-rise flex flex-col gap-4 rounded-[var(--lv-r-card)] bg-lv-card p-4 md:flex-row md:items-center md:p-5" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+      <div className="flex min-w-0 items-center gap-3 md:w-56">
+        <Image src={dec.profiles?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-semibold text-lv-text">{dec.profiles?.username}</p>
+          <p className="text-[12px] text-lv-muted">{new Date(dec.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
+        </div>
       </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[20px] font-extrabold tabular-nums tracking-[-.02em] text-lv-text">{formatEuros(dec.amount)}</p>
+        <p className="text-[14px] text-lv-text-2 [overflow-wrap:anywhere]">« {dec.reason} »</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {dec.status === 'pending' ? (
+          <>
+            <button onClick={() => handleAction(dec.id, 'refuse', true)} disabled={processing === dec.id} className="btn btn-error disabled:opacity-50" title="Refuser et appliquer une amende de 20 %">Refuser + amende</button>
+            <button onClick={() => handleAction(dec.id, 'refuse', false)} disabled={processing === dec.id} className="btn btn-ghost disabled:opacity-50">Refuser</button>
+            <button onClick={() => handleAction(dec.id, 'accept')} disabled={processing === dec.id} className="btn btn-primary disabled:opacity-50">
+              {processing === dec.id ? <Spinner /> : <Papicon name="check" size={18} />} Accepter
+            </button>
+          </>
+        ) : (
+          <Badge tone={dec.status === 'accepted' ? 'positive' : 'negative'}>
+            {dec.status === 'accepted' ? 'Acceptée' : (dec.has_penalty ? 'Refusée · amende' : 'Refusée')}
+          </Badge>
+        )}
+      </div>
+    </li>
+  )
 
+  return (
+    <div>
+      <PageHeader title="Déclarations" subtitle="Demandes de blanchiment et déclarations d’argent." />
       {loading ? (
-        <div className="flex justify-center py-20"><Spinner className="text-lv-accent" /></div>
+        <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[96px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : declarations.length === 0 ? (
+        <EmptyBlock icon="paper" title="Aucune déclaration" />
       ) : (
-        <div className="space-y-4">
-          {declarations.length > 0 ? declarations.map(dec => (
-            <div key={dec.id} className="glass-card p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl overflow-hidden bg-[var(--lv-active)] border border-lv-line flex-shrink-0">
-                  <Image src={dec.profiles?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'} alt={dec.profiles?.username} width={48} height={48} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-lv-text text-lg">{dec.profiles?.username}</h3>
-                  <p className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">{new Date(dec.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
-                </div>
-              </div>
-
-              <div className="flex-1 md:px-8">
-                <p className="text-sm text-lv-text-2 italic">"{dec.reason}"</p>
-                <p className="text-lg font-bold text-lv-positive mt-1">{dec.amount.toLocaleString()} €</p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {dec.status === 'pending' ? (
-                  <>
-                    <button 
-                      onClick={() => handleAction(dec.id, 'accept')}
-                      disabled={processing === dec.id}
-                      className="p-3 bg-[rgba(126,224,168,.12)] hover:bg-[rgba(126,224,168,.12)] text-lv-positive rounded-xl transition-colors font-bold flex items-center gap-2"
-                    >
-                      {processing === dec.id ? <Spinner /> : <Papicon name="check" size={16} />} Accepter
-                    </button>
-                    <button 
-                      onClick={() => handleAction(dec.id, 'refuse', false)}
-                      disabled={processing === dec.id}
-                      className="p-3 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] text-lv-text-2 rounded-xl transition-colors font-bold"
-                    >
-                      Refuser
-                    </button>
-                    <button 
-                      onClick={() => handleAction(dec.id, 'refuse', true)}
-                      disabled={processing === dec.id}
-                      className="p-3 bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] text-lv-negative rounded-xl transition-colors font-bold flex items-center gap-2"
-                      title="Refuser et appliquer une amende de 20%"
-                    >
-                      <Papicon name="alert-circle" size={16} /> Refuser + Amende
-                    </button>
-                  </>
-                ) : (
-                  <span className={clsx(
- "px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-[.06em]",
- dec.status === 'accepted' ? "bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent" : "bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
- )}>
-                    {dec.status === 'accepted' ? 'Acceptée' : (dec.has_penalty ? 'Refusée (Amende)' : 'Refusée')}
-                  </span>
-                )}
-              </div>
-            </div>
-          )) : (
-            <div className="p-12 text-center glass-card">
-              <p className="text-lv-muted font-medium">Aucune déclaration trouvée.</p>
-            </div>
+        <div className="space-y-6">
+          {pending.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">À traiter · {pending.length}</h2>
+              <ul className="space-y-2">{pending.map(row)}</ul>
+            </section>
+          )}
+          {done.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">Traitées · {done.length}</h2>
+              <ul className="space-y-2">{done.map(row)}</ul>
+            </section>
           )}
         </div>
       )}

@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
-import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
 import { supabase } from '@/lib/supabase'
 
 export default function AdminHousesPage() {
@@ -36,65 +38,49 @@ export default function AdminHousesPage() {
     }
   }
 
-  if (loading) return <div className="p-8 text-center text-lv-text"><Spinner className="mx-auto" /></div>
-
+  const owner = (h: any) => h.profiles || h.owner || {}
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Gestion des Maisons</h1>
-          <p className="text-lv-muted">Supervisez les propriétés achetées sur l'ENT.</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {houses.map(house => (
-          <div key={house.id} className="glass-card p-6 flex flex-col gap-4">
-            <div className="flex justify-between items-start">
-              <div>
-                <h3 className="font-bold text-lv-text flex items-center gap-2">
-                  <Papicon name="home" size={20} className="text-lv-accent" />
-                  {house.type}
-                </h3>
-                <p className="text-xs text-lv-muted">ID: {house.id.substring(0, 8)}...</p>
-              </div>
-              <button onClick={() => deleteHouse(house.id)} className="text-lv-negative hover:bg-[rgba(255,138,138,.12)] p-2 rounded-lg">
-                <Papicon name="trash" size={16} />
-              </button>
-            </div>
-
-            <div className="p-3 bg-lv-bg/60 rounded-xl">
-              <div className="text-xs text-lv-muted uppercase mb-1">Propriétaire</div>
-              <div className="flex items-center gap-2">
-                {house.profiles?.avatar_url || house.owner?.avatar_url ? (
-                  <img src={house.profiles?.avatar_url || house.owner?.avatar_url} alt="" className="w-6 h-6 rounded-full" />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-[var(--lv-active)]" />
-                )}
-                <span className="font-bold text-lv-text text-sm">
-                  {house.profiles?.nickname_rp || house.owner?.nickname_rp || house.profiles?.username || house.owner?.username || 'Inconnu'}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="bg-lv-bg/60 p-2 rounded">
-                <span className="text-lv-muted block text-[10px] uppercase">Surface</span>
-                <span className="text-lv-text font-medium">{house.sq_meters || house.square_meters} m²</span>
-              </div>
-              <div className="bg-lv-bg/60 p-2 rounded">
-                <span className="text-lv-muted block text-[10px] uppercase">Catégorie Discord</span>
-                <span className="text-lv-text font-medium truncate">{house.discord_category_id || house.category_id || 'Non'}</span>
-              </div>
-            </div>
-          </div>
-        ))}
-        {houses.length === 0 && (
-          <div className="col-span-full text-center py-12 text-lv-muted glass-card">
-            Aucune maison trouvée.
-          </div>
-        )}
-      </div>
+    <div>
+      <PageHeader title="Maisons" subtitle={loading ? 'Chargement…' : `${houses.length} propriété${houses.length > 1 ? 's' : ''} achetée${houses.length > 1 ? 's' : ''} sur l’ENT`} />
+      {loading ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[170px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : houses.length === 0 ? (
+        <EmptyBlock icon="home" title="Aucune maison" text="Personne n’a encore acheté de logement." />
+      ) : (
+        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {houses.map((house, i) => {
+            const o = owner(house)
+            return (
+              <li key={house.id} className="lv-rise rounded-[var(--lv-r-card)] bg-lv-card p-5" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+                <div className="flex items-start gap-3">
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-[12px] bg-[var(--lv-active)] text-lv-accent"><Papicon name="home" size={20} /></span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[16px] font-bold text-lv-text">{house.house_type || house.type}</h2>
+                    <p className="font-mono text-[12px] text-lv-muted">{house.id.substring(0, 8)}</p>
+                  </div>
+                  <button onClick={() => deleteHouse(house.id)} aria-label="Supprimer cette maison" className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative">
+                    <Papicon name="trash" size={18} />
+                  </button>
+                </div>
+                <div className="mt-4 flex items-center gap-3 rounded-[14px] bg-[var(--lv-active)] px-3 py-2.5">
+                  {o.avatar_url
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={o.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    : <span className="h-8 w-8 rounded-full bg-lv-card" />}
+                  <div className="min-w-0">
+                    <p className="text-[12px] text-lv-muted">Propriétaire</p>
+                    <p className="truncate text-[14px] font-semibold text-lv-text">{o.nickname_rp || o.username || 'Inconnu'}</p>
+                  </div>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
+                  <div><dt className="text-lv-muted">Surface</dt><dd className="font-semibold text-lv-text">{house.sq_meters || house.square_meters} m²</dd></div>
+                  <div className="min-w-0"><dt className="text-lv-muted">Catégorie Discord</dt><dd className="truncate font-mono text-lv-text-2">{house.discord_category_id || house.category_id || '—'}</dd></div>
+                </dl>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

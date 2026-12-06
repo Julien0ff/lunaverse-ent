@@ -2,6 +2,13 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
+import { Tabs } from '@/components/ui/Tabs'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
@@ -78,65 +85,40 @@ export default function AdminOptionsPage() {
     saveOptions(options.filter(o => o.id !== idToRemove))
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
-
   return (
-    <div className="space-y-6 lv-rise max-w-4xl">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Spécialités & Clubs</h1>
-        <p className="text-lv-muted">Gérez les options disponibles lors de l'inscription RP.</p>
-      </div>
-
-      {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
-          <Papicon name="alert-circle" size={20} /> {msg.text}
-        </div>
-      )}
-
-      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-lv-line border-dashed">
-        <h3 className="text-lg font-bold text-lv-text mb-4">Ajouter une spécialité</h3>
+    <div className="max-w-3xl">
+      <PageHeader title="Spécialités et clubs" subtitle="Options proposées lors de l’inscription RP." />
+      {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'} className="mb-4">{msg.text}</Notice>}
+      <Card index={0} className="mb-4">
+        <label htmlFor="new-option" className="mb-2 block text-[14px] font-semibold text-lv-text-2">Ajouter une spécialité</label>
         <div className="flex gap-2">
-          <input 
-            type="text" 
-            placeholder="Nom de l'option (ex: Physique Chimie)" 
-            className="lv-input flex-1 bg-[var(--lv-active)] border-lv-line text-lv-text"
-            value={newOption}
-            onChange={e => setNewOption(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && addOption()}
-          />
-          <button 
-            onClick={addOption} 
-            disabled={saving || !newOption.trim()} 
-            className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text flex items-center gap-2 px-6 font-bold"
-          >
-            {saving ? <Spinner /> : <Papicon name="plus" size={16} />}
-            Ajouter
+          <input id="new-option" type="text" placeholder="ex. Physique-chimie" value={newOption}
+            onChange={e => setNewOption(e.target.value)} onKeyDown={e => e.key === 'Enter' && addOption()} className="lv-input" />
+          <button onClick={addOption} disabled={saving || !newOption.trim()} className="btn btn-primary disabled:opacity-50">
+            {saving ? <Spinner /> : <Papicon name="plus" size={18} />} Ajouter
           </button>
         </div>
-      </div>
-
-      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-lv-line">
-        <h3 className="text-lg font-bold text-lv-text mb-4">Options existantes ({options.length})</h3>
-        
-        {options.length === 0 ? (
-          <p className="text-lv-muted text-center p-4">Aucune option configurée.</p>
+      </Card>
+      <Card index={1}>
+        <h2 className="mb-3 text-[16px] font-bold text-lv-text">Options existantes · {options.length}</h2>
+        {loading ? (
+          <div className="space-y-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-12 rounded-[14px]" />)}</div>
+        ) : options.length === 0 ? (
+          <p className="py-6 text-center text-[14px] text-lv-muted">Aucune option configurée.</p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <ul className="grid gap-1.5 sm:grid-cols-2">
             {options.map(opt => (
-              <div key={opt.id} className="flex items-center justify-between p-4 bg-[var(--lv-active)] border border-lv-line hover:border-lv-line rounded-[18px] transition-all">
-                <span className="font-bold text-lv-text text-sm">{opt.name}</span>
-                <button 
-                  onClick={() => removeOption(opt.id)}
-                  disabled={saving}
-                  className="p-2 text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-xl transition-colors disabled:opacity-50"
-                >
+              <li key={opt.id} className="flex min-h-[52px] items-center gap-2 rounded-[14px] bg-[var(--lv-active)] pl-4 pr-1">
+                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-lv-text">{opt.name}</span>
+                <button onClick={() => removeOption(opt.id)} disabled={saving} aria-label={`Supprimer ${opt.name}`}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative disabled:opacity-50">
                   <Papicon name="trash" size={16} />
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </Card>
     </div>
   )
 }
