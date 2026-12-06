@@ -3,8 +3,13 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { Calendar, Clock, FileText, Send, AlertCircle, CheckCircle2, XCircle, Plus, Paperclip, Shield } from 'lucide-react'
-import Image from 'next/image'
+import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
+import { Card } from '@/components/ui/Card'
+import { Badge, type Tone } from '@/components/ui/Badge'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
 import clsx from 'clsx'
 
 export default function AbsencesPage() {
@@ -63,200 +68,99 @@ export default function AbsencesPage() {
     setSubmitting(false)
   }
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'accepted': return <CheckCircle2 className="w-5 h-5 text-discord-success" />
-      case 'refused': return <XCircle className="w-5 h-5 text-discord-error" />
-      default: return <Clock className="w-5 h-5 text-discord-warning" />
-    }
+  const statusInfo = (status: string): { tone: Tone; text: string } => {
+    if (status === 'accepted' || status === 'justified') return { tone: 'positive', text: t('absences_page.validated') }
+    if (status === 'refused' || status === 'rejected') return { tone: 'negative', text: t('absences_page.refused') }
+    return { tone: 'warning', text: t('absences_page.pending') }
   }
 
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case 'accepted': return t('absences_page.validated')
-      case 'refused': return t('absences_page.refused')
-      default: return t('absences_page.pending')
-    }
-  }
+  const mine = absences.filter(a => a.user_id === profile?.id)
 
   return (
-    <div className="page-container">
-      <div className="animate-slideIn mb-8">
-        <h1 className="text-4xl font-black text-white flex items-center gap-4 tracking-tighter">
-          <Calendar className="text-discord-blurple w-10 h-10" />
-          {t('absences_page.title')}
-        </h1>
-        <p className="text-discord-muted mt-2">{t('absences_page.subtitle')}</p>
-      </div>
+    <div>
+      <PageHeader title={t('absences_page.title')} subtitle={t('absences_page.subtitle')} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Tabs */}
-        <div className="lg:col-span-1 space-y-4">
-          <div className="glass-card p-2 space-y-1">
-            <button
-              onClick={() => setActiveTab('declare')}
-              className={clsx(
-                "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-bold text-sm",
-                activeTab === 'declare' ? "bg-discord-blurple text-white shadow-lg" : "text-discord-muted hover:bg-white/5"
-              )}
-            >
-              <Plus className="w-5 h-5" />
-              {t('absences_page.tab_declare')}
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={clsx(
-                "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-bold text-sm",
-                activeTab === 'history' ? "bg-white/10 text-white" : "text-discord-muted hover:bg-white/5"
-              )}
-            >
-              <Clock className="w-5 h-5" />
-              {t('absences_page.tab_history').replace('{count}', absences.filter(a => a.user_id === profile?.id).length.toString())}
-            </button>
-          </div>
+      <Tabs
+        label="Absences"
+        className="mb-5"
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'declare', label: t('absences_page.new_case'), icon: 'plus' },
+          { id: 'history', label: 'Historique', icon: 'clock', count: mine.length },
+        ]}
+      />
 
-          <div className="glass-card p-6 bg-discord-blurple/5 border-discord-blurple/20">
-            <h3 className="text-sm font-black text-white uppercase tracking-widest mb-4 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-discord-blurple" />
-              {t('absences_page.reminder_title')}
-            </h3>
-            <p className="text-xs text-discord-muted leading-relaxed">
-              {t('absences_page.reminder_text')}
-            </p>
-          </div>
+      {message && (
+        <p role="status" className={clsx('mb-4 rounded-[14px] px-4 py-3 text-[14px] font-semibold',
+          message.type === 'success' ? 'bg-[rgba(126,224,168,.12)] text-lv-positive' : 'bg-[rgba(255,138,138,.12)] text-lv-negative')}>
+          {message.text}
+        </p>
+      )}
+
+      {activeTab === 'declare' ? (
+        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+          <Card index={0}>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Field id="abs-reason" label={t('absences_page.reason')}>
+                <textarea id="abs-reason" placeholder={t('absences_page.reason_placeholder')} className="lv-input min-h-[110px]" required value={reason} onChange={e => setReason(e.target.value)} />
+              </Field>
+              <Field id="abs-duration" label={t('absences_page.duration')}>
+                <input id="abs-duration" type="text" placeholder={t('absences_page.duration_placeholder')} className="lv-input" required value={duration} onChange={e => setDuration(e.target.value)} />
+              </Field>
+              <Field id="abs-attach" label={t('absences_page.attachments')} hint="Lien vers un justificatif (facultatif).">
+                <input id="abs-attach" type="text" placeholder={t('absences_page.attachments_placeholder')} className="lv-input" value={attachments} onChange={e => setAttachments(e.target.value)} />
+              </Field>
+              <button type="submit" disabled={submitting} className="btn btn-primary w-full text-[15px]">
+                <Papicon name="arrow-right-up" size={18} /> {submitting ? t('absences_page.sending') : t('absences_page.submit')}
+              </button>
+            </form>
+          </Card>
+          <Card index={1} className="h-fit">
+            <h3 className="flex items-center gap-2 text-[15px] font-bold text-lv-text"><Papicon name="info" size={18} className="text-lv-accent" /> {t('absences_page.reminder_title')}</h3>
+            <p className="mt-2 text-[14px] leading-relaxed text-lv-text-2">{t('absences_page.reminder_text')}</p>
+          </Card>
         </div>
-
-        {/* Content */}
-        <div className="lg:col-span-2">
-          {activeTab === 'declare' ? (
-            <div className="glass-card animate-fadeIn">
-              <h2 className="text-xl font-black text-white mb-6 flex items-center gap-2">
-                <FileText className="w-5 h-5 text-discord-blurple" />
-                {t('absences_page.new_case')}
-              </h2>
-              
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="space-y-4">
-                  <div>
-                    <label className="text-[10px] font-black text-discord-muted uppercase tracking-[0.2em] mb-2 block">{t('absences_page.reason')}</label>
-                    <textarea
-                      placeholder={t('absences_page.reason_placeholder')}
-                      className="glass-input w-full min-h-[100px] py-4"
-                      required
-                      value={reason}
-                      onChange={e => setReason(e.target.value)}
-                    />
+      ) : loading ? (
+        <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[88px] rounded-[18px]" />)}</div>
+      ) : mine.length === 0 ? (
+        <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+          <Papicon name="clock" size={32} className="mx-auto text-lv-muted" />
+          <p className="mt-3 text-[15px] font-semibold text-lv-text">{t('absences_page.no_absences')}</p>
+        </div>
+      ) : (
+        <ul className="space-y-2">
+          {mine.map((abs, i) => {
+            const st = statusInfo(abs.status)
+            return (
+              <li key={abs.id} className="lv-rise rounded-[18px] bg-lv-card p-4 md:p-5" style={{ '--i': i } as React.CSSProperties}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[15px] font-semibold text-lv-text [overflow-wrap:anywhere]">{abs.reason}</p>
+                    <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-lv-muted">
+                      <span className="inline-flex items-center gap-1.5"><Papicon name="clock" size={14} /> {abs.duration}</span>
+                      <span className="inline-flex items-center gap-1.5"><Papicon name="calendar" size={14} /> {new Date(abs.created_at).toLocaleDateString('fr-FR')}</span>
+                    </p>
                   </div>
-                  
-                  <div>
-                    <label className="text-[10px] font-black text-discord-muted uppercase tracking-[0.2em] mb-2 block">{t('absences_page.duration')}</label>
-                    <input
-                      type="text"
-                      placeholder={t('absences_page.duration_placeholder')}
-                      className="glass-input"
-                      required
-                      value={duration}
-                      onChange={e => setDuration(e.target.value)}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[10px] font-black text-discord-muted uppercase tracking-[0.2em] mb-2 block">{t('absences_page.attachments')}</label>
-                    <div className="relative">
-                      <Paperclip className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-discord-muted" />
-                      <input
-                        type="text"
-                        placeholder={t('absences_page.attachments_placeholder')}
-                        className="glass-input !pl-10"
-                        value={attachments}
-                        onChange={e => setAttachments(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {message && (
-                  <div className={clsx(
-                    "p-4 rounded-xl text-sm font-bold animate-fadeIn flex items-center gap-3",
-                    message.type === 'success' ? "bg-discord-success/10 text-discord-success border border-discord-success/20" : "bg-discord-error/10 text-discord-error border border-discord-error/20"
-                  )}>
-                    {message.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-                    {message.text}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn btn-primary w-full py-4 text-lg shadow-xl shadow-discord-blurple/20 group"
-                >
-                  <Send className="w-5 h-5 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />
-                  {submitting ? t('absences_page.sending') : t('absences_page.submit')}
-                </button>
-              </form>
-            </div>
-          ) : (
-            <div className="animate-fadeIn space-y-4">
-              {loading ? (
-                <div className="text-center p-12"><div className="w-8 h-8 border-4 border-discord-blurple border-t-transparent rounded-full animate-spin mx-auto" /></div>
-              ) : absences.length === 0 ? (
-                <div className="glass-card text-center p-12 opacity-50">
-                  <Calendar className="w-12 h-12 mx-auto mb-4 text-discord-muted" />
-                  <p className="font-bold text-discord-muted">{t('absences_page.no_absences')}</p>
-                </div>
-              ) : (
-                absences
-                  .filter(abs => abs.user_id === profile?.id)
-                  .map((abs) => (
-                  <div key={abs.id} className="glass-card group hover:border-white/10 transition-colors p-6">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-start gap-4">
-                        <div className={clsx(
-                          "w-12 h-12 rounded-2xl flex items-center justify-center transition-transform group-hover:scale-110",
-                          abs.status === 'accepted' ? "bg-discord-success/20 text-discord-success" :
-                          abs.status === 'refused' ? "bg-discord-error/20 text-discord-error" :
-                          "bg-discord-warning/20 text-discord-warning"
-                        )}>
-                          {getStatusIcon(abs.status)}
-                        </div>
-                        <div>
-
-                          <p className="text-white font-bold text-lg mb-1">{abs.reason}</p>
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[10px] font-black text-discord-muted uppercase tracking-widest">
-                            <span className="flex items-center gap-1.5"><Clock className="w-3 h-3" /> {abs.duration}</span>
-                            <span className="flex items-center gap-1.5"><Calendar className="w-3 h-3" /> {new Date(abs.created_at).toLocaleDateString()}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-right flex-shrink-0 flex flex-col items-end gap-1">
-                        <span className={clsx(
-                          "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border",
-                          (abs.status === 'accepted' || abs.status === 'justified') ? "bg-discord-success/10 text-discord-success border-discord-success/20" :
-                          (abs.status === 'refused' || abs.status === 'rejected') ? "bg-discord-error/10 text-discord-error border-discord-error/20" :
-                          "bg-discord-warning/10 text-discord-warning border-discord-warning/20"
-                        )}>
-                          {getStatusText(abs.status)}
-                        </span>
-                        {abs.status !== 'pending' && (
-                          <span className="text-[10px] text-discord-muted font-medium">
-                            {abs.reviewer ? `Par ${abs.reviewer.nickname_rp || abs.reviewer.username}` : "Par l'administration"}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {abs.attachments && (
-                      <div className="mt-4 p-3 bg-white/5 rounded-xl border border-white/5 flex items-center gap-3">
-                        <Paperclip className="w-4 h-4 text-discord-muted" />
-                        <p className="text-xs text-discord-muted truncate">{t('absences_page.attachment_label')} : {abs.attachments}</p>
-                      </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <Badge tone={st.tone}>{st.text}</Badge>
+                    {abs.status !== 'pending' && (
+                      <span className="text-[12px] text-lv-muted">
+                        {abs.reviewer ? `Par ${abs.reviewer.nickname_rp || abs.reviewer.username}` : 'Par l’administration'}
+                      </span>
                     )}
                   </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+                </div>
+                {abs.attachments && (
+                  <p className="mt-3 flex items-center gap-2 truncate rounded-[12px] bg-[var(--lv-active)] px-3 py-2 text-[13px] text-lv-text-2">
+                    <Papicon name="link" size={14} className="flex-shrink-0 text-lv-muted" /> {t('absences_page.attachment_label')} : {abs.attachments}
+                  </p>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

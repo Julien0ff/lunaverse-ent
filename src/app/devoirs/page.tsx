@@ -2,10 +2,13 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from '@/context/AuthContext'
-import {
-  BookOpen, Calendar, CheckCircle2, Clock, Trash2,
-  Loader2, GraduationCap, RefreshCw
-} from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
+import { Badge } from '@/components/ui/Badge'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
+import { PronoteAlert } from '@/components/PronoteAlert'
 import clsx from 'clsx'
 
 interface Homework {
@@ -217,252 +220,105 @@ export default function DevoirsPage() {
     return { total, done, remaining: total - done }
   }, [filteredHomeworks])
 
-  return (
-    <div className="page-container max-w-6xl mx-auto space-y-6">
-      {/* En-tête */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-slideIn">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-purple-500/20 rounded-2xl border border-purple-500/30">
-              <BookOpen className="w-8 h-8 text-purple-400" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-black text-white tracking-tight">
-                {isStudent ? 'Mes Devoirs & Travaux' : 'Devoirs & Cahier de Textes'}
-              </h1>
-              <p className="text-discord-muted text-sm font-medium">
-                {isStudent ? (
-                  <>Travaux synchronisés depuis Pronote pour votre classe (<span className="text-white font-bold">{studentClass}</span>)</>
-                ) : (
-                  <>Consultez les devoirs synchronisés automatiquement depuis Pronote.</>
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
+  const today = new Date(new Date().setHours(0, 0, 0, 0))
+  const todo = filteredHomeworks.filter(h => !h.completed).sort((a, b) => a.due_date.localeCompare(b.due_date))
+  const done = filteredHomeworks.filter(h => h.completed).sort((a, b) => b.due_date.localeCompare(a.due_date))
 
-        {/* Bouton rafraîchir */}
+  const classTabs = [{ id: 'all', label: 'Toutes les classes' }, ...classes.map(c => ({ id: c.name, label: c.name }))]
+  const classValue = selectedClass === 'all' ? 'all' : (classes.find(c => areClassesMatching(selectedClass, c.name))?.name ?? selectedClass)
+
+  const renderHomework = (hw: Homework, i: number) => {
+    const dueDate = new Date(hw.due_date)
+    const dueFormatted = dueDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+    const isLate = !hw.completed && dueDate < today
+    return (
+      <li key={hw.id} className={clsx('lv-rise flex gap-3 rounded-[18px] bg-lv-card p-4 md:p-5', hw.completed && 'opacity-60')} style={{ '--i': i } as React.CSSProperties}>
         <button
-          onClick={() => loadData(true)}
-          disabled={loading}
-          className="btn bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white p-2.5 rounded-xl border border-white/10 transition-colors flex items-center gap-2 text-xs font-bold self-start md:self-auto"
-          title="Forcer la synchronisation des devoirs"
+          onClick={() => handleToggleComplete(hw)}
+          role="checkbox"
+          aria-checked={!!hw.completed}
+          aria-label={hw.completed ? 'Marquer comme à faire' : 'Marquer comme fait'}
+          className="lv-press -m-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl"
         >
-          <RefreshCw className={clsx("w-4 h-4", loading && "animate-spin")} />
-          Actualiser
+          <span className={clsx(
+            'flex h-6 w-6 items-center justify-center rounded-[8px] border-2',
+            hw.completed ? 'border-[var(--lv-positive)] bg-[var(--lv-positive)] text-lv-bg' : 'border-lv-line hover:border-[var(--lv-accent)]'
+          )}>
+            {hw.completed && <Papicon name="check" size={14} />}
+          </span>
         </button>
-      </div>
-
-      {/* Alerte diagnostic Pronote pour le staff si erreur ou session expirée */}
-      {isAdmin && pronoteStatus && (pronoteStatus.tokenExpired || pronoteStatus.lastError || !pronoteStatus.isConnected) && (
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
-          <div className="space-y-1">
-            <p className="font-bold text-white">
-              {pronoteStatus.tokenExpired
-                ? 'La session Pronote a expiré ou nécessite un réappairage QR Code.'
-                : !pronoteStatus.isConnected
-                ? 'Aucun compte Pronote actif n’est associé à l’ENT.'
-                : `Alerte synchronisation Pronote : ${pronoteStatus.lastError}`}
-            </p>
-            {Array.isArray(pronoteStatus.lastSyncErrors) && pronoteStatus.lastSyncErrors.length > 0 && (
-              <p className="text-rose-300/80 font-mono text-[11px]">
-                {pronoteStatus.lastSyncErrors.slice(0, 2).join(' | ')}
-              </p>
-            )}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            <Badge tone="accent">{hw.subject}</Badge>
+            {!isStudent && <Badge>{hw.target_class}</Badge>}
+            {hw.teacher_name && <span className="text-lv-muted">{hw.teacher_name}</span>}
           </div>
-          <a
-            href="/admin/pronote"
-            className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-bold shrink-0 border border-rose-500/30 transition-colors"
-          >
-            Gérer Pronote
-          </a>
+          <h3 className={clsx('mt-1.5 text-[16px] font-bold [overflow-wrap:anywhere]', hw.completed ? 'text-lv-muted line-through' : 'text-lv-text')}>{hw.title}</h3>
+          {hw.description && <p className="mt-1 whitespace-pre-line text-[14px] leading-relaxed text-lv-text-2 [overflow-wrap:anywhere]">{hw.description}</p>}
+          <p className={clsx('mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold capitalize', isLate ? 'text-lv-negative' : 'text-lv-text-2')}>
+            <Papicon name="calendar" size={14} /> {isLate ? 'En retard · ' : 'Pour '}{dueFormatted}
+          </p>
         </div>
-      )}
-
-      {/* Barre d'état & filtres */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Stat 1 : À faire */}
-        <div className="glass-card p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-            <Clock className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-discord-muted">À faire</p>
-            <p className="text-2xl font-black text-white">{stats.remaining} devoir{stats.remaining > 1 ? 's' : ''}</p>
-          </div>
-        </div>
-
-        {/* Stat 2 : Terminés */}
-        <div className="glass-card p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-discord-muted">Terminés</p>
-            <p className="text-2xl font-black text-white">{stats.done} devoir{stats.done > 1 ? 's' : ''}</p>
-          </div>
-        </div>
-
-        {/* Stat 3 / Contrôle classe : Badge de classe pour l'élève, sélecteur pour l'administration/professeurs */}
-        {isStudent ? (
-          <div className="glass-card p-5 flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
-              <GraduationCap className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-discord-muted">Votre Classe</p>
-              <p className="text-xl font-black text-white">Classe {studentClass}</p>
-            </div>
-          </div>
-        ) : (
-          <div className="glass-card p-4 flex flex-col justify-center">
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[10px] font-black uppercase tracking-widest text-discord-muted block">
-                Filtrer par classe
-              </label>
-            </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <button
-                onClick={() => setSelectedClass('all')}
-                className={clsx(
-                  "px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider shrink-0 transition-colors",
-                  selectedClass === 'all' ? "bg-purple-600 text-white" : "bg-white/5 text-discord-muted hover:text-white"
-                )}
-              >
-                Toutes
-              </button>
-              {classes.map(c => (
-                <button
-                  key={c.name}
-                  onClick={() => setSelectedClass(c.name)}
-                  className={clsx(
-                    "px-3 py-1.5 rounded-xl text-xs font-black uppercase tracking-wider shrink-0 transition-colors",
-                    areClassesMatching(selectedClass, c.name) && selectedClass !== 'all' ? "bg-purple-600 text-white" : "bg-white/5 text-discord-muted hover:text-white"
-                  )}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          </div>
+        {isAdmin && (
+          <button onClick={() => handleDelete(hw.id)} aria-label="Supprimer ce devoir"
+            className="lv-press flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative">
+            <Papicon name="trash" size={18} />
+          </button>
         )}
-      </div>
+      </li>
+    )
+  }
 
-      {/* Liste des devoirs */}
+  return (
+    <div>
+      <PageHeader
+        title={isStudent ? 'Mes devoirs' : 'Devoirs'}
+        subtitle={
+          <>
+            {isStudent && <>Classe <strong className="text-lv-text-2">{studentClass}</strong> · </>}
+            {loading ? 'Chargement…' : `${stats.remaining} à faire · ${stats.done} terminé${stats.done > 1 ? 's' : ''}`}
+          </>
+        }
+        actions={
+          <button onClick={() => loadData(true)} disabled={loading} className="btn btn-ghost" title="Forcer la synchronisation des devoirs">
+            {loading && <Spinner />} Actualiser
+          </button>
+        }
+      />
+
+      {isAdmin && <PronoteAlert status={pronoteStatus} />}
+
+      {!isStudent && <Tabs label="Classe" tabs={classTabs} value={classValue} onChange={setSelectedClass} className="mb-5" />}
+
       {loading ? (
-        <div className="glass-card p-16 flex flex-col items-center justify-center text-center">
-          <Loader2 className="w-10 h-10 animate-spin text-purple-400 mb-4" />
-          <p className="text-discord-muted font-bold">Chargement des devoirs...</p>
-        </div>
+        <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[110px] rounded-[18px]" />)}</div>
       ) : filteredHomeworks.length === 0 ? (
-        <div className="glass-card p-16 flex flex-col items-center justify-center text-center">
-          <div className="w-16 h-16 rounded-3xl bg-white/5 flex items-center justify-center text-discord-muted mb-4 border border-white/10">
-            <BookOpen className="w-8 h-8 opacity-40" />
-          </div>
-          <h3 className="text-xl font-bold text-white mb-1">Aucun devoir à rendre</h3>
-          <p className="text-discord-muted text-sm max-w-md">
+        <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+          <Papicon name="check" size={32} className="mx-auto text-lv-positive" />
+          <h3 className="mt-3 text-[17px] font-bold text-lv-text">Aucun devoir à rendre</h3>
+          <p className="mx-auto mt-1 max-w-md text-[14px] text-lv-muted">
             {isStudent
-              ? `Super ! Aucun devoir n'est programmé actuellement pour votre classe (${studentClass}).`
-              : `Super ! Aucun devoir n'est programmé actuellement ${selectedClass !== 'all' ? `pour la classe ${selectedClass}` : 'sur l\'établissement'}.`
-            }
+              ? `Rien de prévu pour ta classe (${studentClass}) pour l’instant.`
+              : `Aucun devoir ${selectedClass !== 'all' ? `pour ${selectedClass}` : 'dans l’établissement'}.`}
           </p>
           {!isStudent && selectedClass !== 'all' && (
-            <button
-              onClick={() => setSelectedClass('all')}
-              className="mt-4 px-4 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 font-bold text-xs transition-all border border-purple-500/30"
-            >
-              Voir toutes les classes
-            </button>
+            <button onClick={() => setSelectedClass('all')} className="btn btn-ghost mt-5">Toutes les classes</button>
           )}
         </div>
       ) : (
-        <div className="space-y-4">
-          {filteredHomeworks.map(hw => {
-            const dueDate = new Date(hw.due_date)
-            const dueFormatted = dueDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
-            const isLate = !hw.completed && dueDate < new Date(new Date().setHours(0,0,0,0))
-
-            return (
-              <div
-                key={hw.id}
-                className={clsx(
-                  "p-6 rounded-3xl transition-all duration-300 border flex flex-col md:flex-row md:items-start justify-between gap-5 group",
-                  hw.completed
-                    ? "bg-white/5 border-white/5 opacity-60 hover:opacity-80"
-                    : isLate
-                    ? "bg-rose-950/20 border-rose-500/30"
-                    : "glass-card hover:border-purple-500/40"
-                )}
-              >
-                <div className="flex items-start gap-4">
-                  {/* Case à cocher pour l'élève */}
-                  <button
-                    onClick={() => handleToggleComplete(hw)}
-                    className="mt-1 p-1 text-discord-muted hover:text-white transition-colors shrink-0"
-                    title={hw.completed ? "Marquer comme à faire" : "Marquer comme fait"}
-                  >
-                    {hw.completed ? (
-                      <CheckCircle2 className="w-6 h-6 text-emerald-400 fill-emerald-400/20" />
-                    ) : (
-                      <div className="w-6 h-6 rounded-lg border-2 border-white/20 hover:border-purple-400 transition-colors" />
-                    )}
-                  </button>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                        {hw.subject}
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-white/10 text-discord-muted border border-white/5">
-                        {hw.target_class}
-                      </span>
-                      {hw.teacher_name && (
-                        <span className="text-xs text-discord-muted font-medium">
-                          • {hw.teacher_name}
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className={clsx(
-                      "text-xl font-bold tracking-tight",
-                      hw.completed ? "line-through text-white/50" : "text-white"
-                    )}>
-                      {hw.title}
-                    </h3>
-
-                    {hw.description && (
-                      <p className="text-sm text-gray-300 whitespace-pre-line leading-relaxed">
-                        {hw.description}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Échéance & Actions (Suppression admin uniquement) */}
-                <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-white/5">
-                  <div className="text-right">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-discord-muted">Pour le</p>
-                    <p className={clsx(
-                      "text-sm font-bold capitalize",
-                      isLate ? "text-rose-400" : "text-purple-300"
-                    )}>
-                      {dueFormatted}
-                    </p>
-                  </div>
-
-                  {isAdmin && (
-                    <button
-                      onClick={() => handleDelete(hw.id)}
-                      className="p-2 rounded-xl text-rose-400/60 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                      title="Supprimer ce devoir"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+        <div className="space-y-6">
+          {todo.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">À faire · {todo.length}</h2>
+              <ul className="space-y-2">{todo.map(renderHomework)}</ul>
+            </section>
+          )}
+          {done.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">Terminés · {done.length}</h2>
+              <ul className="space-y-2">{done.map(renderHomework)}</ul>
+            </section>
+          )}
         </div>
       )}
     </div>

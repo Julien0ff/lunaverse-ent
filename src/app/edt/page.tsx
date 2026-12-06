@@ -2,10 +2,13 @@
 
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from '@/context/AuthContext'
-import {
-  Calendar, Clock, MapPin, User, AlertTriangle, XCircle, CheckCircle2,
-  Loader2, RefreshCw, Shield, GraduationCap
-} from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
+import { Badge } from '@/components/ui/Badge'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
+import { PronoteAlert } from '@/components/PronoteAlert'
 import clsx from 'clsx'
 
 interface Course {
@@ -258,337 +261,139 @@ export default function TimetablePage() {
     return nowTimeStr >= startStr && nowTimeStr <= endStr && c.status === 'normal'
   }
 
+  const DAY_NAMES = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
+  const pronoteState: 'ok' | 'warn' | 'error' =
+    pronoteStatus?.tokenExpired || pronoteStatus?.lastError ? 'error'
+      : pronoteStatus && !pronoteStatus.isConnected ? 'warn' : 'ok'
+
+  // Group by day when showing the whole week; Saturday first, as the RP week starts then.
+  const DAY_ORDER = [6, 0, 1, 2, 3, 4, 5]
+  const groups = DAY_ORDER
+    .map(day => ({
+      day,
+      items: filteredCourses
+        .filter(c => c.day_of_week === day)
+        .sort((a, b) => a.start_time.localeCompare(b.start_time)),
+    }))
+    .filter(g => g.items.length > 0)
+
+  const dayTabs = [
+    ...availableDays.map(d => ({ id: String(d.day), label: now.getDay() === d.day ? `${d.label} · aujourd’hui` : d.label, count: dayCourseCount[d.day] || 0 })),
+    { id: '-1', label: 'Tous les jours', count: totalCourseCount },
+  ]
+
+  const classTabs = [
+    ...(isTeacher ? [{ id: 'my_courses', label: 'Mes cours', icon: 'user' as const }] : []),
+    { id: 'all', label: 'Toutes les classes' },
+    ...classes.map(c => ({ id: c.name, label: c.name })),
+  ]
+  const classValue = selectedClass === 'all' || selectedClass === 'my_courses'
+    ? selectedClass
+    : (classes.find(c => areClassesMatching(selectedClass, c.name))?.name ?? selectedClass)
+
+  const renderCourse = (course: Course, i: number) => {
+    const isOngoing = isCourseOngoing(course)
+    const isCancelled = course.status === 'annule' || course.status === 'prof_absent'
+    const isModified = course.status === 'modifie' || course.status === 'deplace'
+    return (
+      <li
+        key={course.id}
+        className={clsx(
+          'lv-rise relative flex gap-4 overflow-hidden rounded-[18px] bg-lv-card p-4 md:p-5',
+          isOngoing && 'ring-2 ring-[var(--lv-accent)]',
+          isCancelled && 'opacity-70'
+        )}
+        style={{ '--i': i } as React.CSSProperties}
+      >
+        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ background: course.color || 'var(--lv-accent)' }} />
+        <div className="w-14 flex-shrink-0 pl-1 text-[14px] tabular-nums">
+          <p className="font-bold text-lv-text">{course.start_time.slice(0, 5)}</p>
+          <p className="text-lv-muted">{course.end_time.slice(0, 5)}</p>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className={clsx('text-[17px] font-bold tracking-[-.01em] [overflow-wrap:anywhere]', isCancelled ? 'text-lv-muted line-through' : 'text-lv-text')}>
+              {course.subject}
+            </h3>
+            {isOngoing && <Badge tone="accent"><span className="h-1.5 w-1.5 rounded-full bg-current" /> En cours</Badge>}
+            {isCancelled && <Badge tone="negative">{course.status === 'prof_absent' ? 'Prof absent' : 'Annulé'}</Badge>}
+            {isModified && <Badge tone="warning">{course.status === 'deplace' ? 'Déplacé' : 'Modifié'}</Badge>}
+          </div>
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-lv-text-2">
+            <span className="inline-flex items-center gap-1.5"><Papicon name="map-pin" size={14} className="text-lv-muted" /> {course.room || 'Salle non précisée'}</span>
+            <span className="inline-flex items-center gap-1.5"><Papicon name="user" size={14} className="text-lv-muted" /> {course.teacher_name || 'Professeur non précisé'}</span>
+            {!isStudent && <span className="inline-flex items-center gap-1.5"><Papicon name="graduation-hat" size={14} className="text-lv-muted" /> {course.target_class}</span>}
+          </p>
+          {course.status_note && (
+            <p className="mt-2 flex items-start gap-2 rounded-[12px] bg-[rgba(254,231,92,.08)] px-3 py-2 text-[13px] text-[#FEE75C]">
+              <Papicon name="alert-triangle" size={16} className="mt-0.5 flex-shrink-0" /> {course.status_note}
+            </p>
+          )}
+        </div>
+      </li>
+    )
+  }
+
   return (
-    <div className="page-container max-w-7xl mx-auto space-y-6">
-      {/* En-tête */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 animate-slideIn">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-discord-blurple/20 rounded-2xl border border-discord-blurple/30 shadow-lg shadow-discord-blurple/10">
-              <Calendar className="w-8 h-8 text-discord-blurple" />
-            </div>
-            <div>
-              <h1 className="text-3xl font-black text-white tracking-tight">
-                {isStudent ? 'Mon Emploi du Temps' : 'Emploi du Temps'}
-              </h1>
-              <p className="text-discord-muted text-sm font-medium">
-                {isStudent ? (
-                  <>Planning des cours synchronisés depuis Pronote pour votre classe (<span className="text-white font-bold">{studentClass}</span>)</>
-                ) : (
-                  <>Planning des cours • <span className="text-white font-bold">Samedi & Dimanche</span> (12h00 - 19h30)</>
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Indicateur de synchro Pronote & Bouton Actualiser */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-discord-muted">
-            <span
-              className={clsx(
-                "w-2 h-2 rounded-full",
-                pronoteStatus?.tokenExpired || pronoteStatus?.lastError
-                  ? "bg-rose-400"
-                  : pronoteStatus && !pronoteStatus.isConnected
-                  ? "bg-amber-400"
-                  : "bg-emerald-400 animate-pulse"
-              )}
-            />
-            <span>Miroir Pronote</span>
-            {lastSync && <span className="text-white/40">({lastSync})</span>}
-          </div>
-          <button
-            onClick={() => loadData(true)}
-            disabled={loading}
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white transition-colors border border-white/10 disabled:opacity-50"
-            title="Forcer la synchronisation Pronote"
-          >
-            <RefreshCw className={clsx("w-4 h-4", loading && "animate-spin")} />
-          </button>
-        </div>
-      </div>
-
-      {/* Alerte diagnostic Pronote pour le staff si erreur ou session expirée */}
-      {isAdmin && pronoteStatus && (pronoteStatus.tokenExpired || pronoteStatus.lastError || !pronoteStatus.isConnected) && (
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-bold text-white">
-                {pronoteStatus.tokenExpired
-                  ? 'La session Pronote a expiré ou nécessite un réappairage QR Code.'
-                  : !pronoteStatus.isConnected
-                  ? 'Aucun compte Pronote actif n’est associé à l’ENT.'
-                  : `Alerte synchronisation Pronote : ${pronoteStatus.lastError}`}
-              </p>
-              {Array.isArray(pronoteStatus.lastSyncErrors) && pronoteStatus.lastSyncErrors.length > 0 && (
-                <p className="text-rose-300/80 font-mono text-[11px]">
-                  {pronoteStatus.lastSyncErrors.slice(0, 2).join(' | ')}
-                </p>
-              )}
-            </div>
-          </div>
-          <a
-            href="/admin/pronote"
-            className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-bold shrink-0 border border-rose-500/30 transition-colors"
-          >
-            Gérer Pronote
-          </a>
-        </div>
-      )}
-
-      {/* Barre de sélection : Jour & Vue */}
-      <div className="glass-card p-4 flex flex-col lg:flex-row items-center justify-between gap-4">
-        {/* Sélecteur de Jour */}
-        <div className="flex bg-white/5 p-1 rounded-2xl border border-white/5 w-full sm:w-auto overflow-x-auto">
-          {availableDays.map(d => {
-            const count = dayCourseCount[d.day] || 0
-            return (
-              <button
-                key={d.day}
-                onClick={() => setSelectedDay(d.day)}
-                className={clsx(
-                  "flex-1 sm:flex-initial px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 shrink-0",
-                  selectedDay === d.day
-                    ? "bg-discord-blurple text-white shadow-lg shadow-discord-blurple/30"
-                    : "text-discord-muted hover:text-white hover:bg-white/5"
-                )}
-              >
-                <Calendar className="w-4 h-4" />
-                <span>{d.label}</span>
-                <span className={clsx(
-                  "text-[10px] px-1.5 py-0.5 rounded-full font-black",
-                  selectedDay === d.day ? "bg-white/20 text-white" : "bg-white/10 text-discord-muted"
-                )}>
-                  {count}
-                </span>
-                {now.getDay() === d.day && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-1" title="Aujourd'hui" />
-                )}
-              </button>
-            )
-          })}
-          <button
-            onClick={() => setSelectedDay(-1)}
-            className={clsx(
-              "flex-1 sm:flex-initial px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 shrink-0",
-              selectedDay === -1
-                ? "bg-discord-blurple text-white shadow-lg shadow-discord-blurple/30"
-                : "text-discord-muted hover:text-white hover:bg-white/5"
-            )}
-          >
-            <span>Tous les jours</span>
-            <span className={clsx(
-              "text-[10px] px-1.5 py-0.5 rounded-full font-black",
-              selectedDay === -1 ? "bg-white/20 text-white" : "bg-white/10 text-discord-muted"
-            )}>
-              {totalCourseCount}
-            </span>
-          </button>
-        </div>
-
-        {/* Contrôles de classe : Badge unique pour les élèves, sélecteur pour l'administration/professeurs */}
-        {isStudent ? (
+    <div>
+      <PageHeader
+        title={isStudent ? 'Mon emploi du temps' : 'Emploi du temps'}
+        subtitle={isStudent ? <>Classe <strong className="text-lv-text-2">{studentClass}</strong> · cours du samedi et du dimanche</> : 'Samedi et dimanche, 12 h 00 – 19 h 30'}
+        actions={
           <div className="flex items-center gap-2">
-            <span className="px-4 py-2 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300 font-bold text-xs shrink-0 flex items-center gap-2">
-              <GraduationCap className="w-4 h-4 text-purple-400" />
-              <span>Votre classe : <strong className="text-white">Classe {studentClass}</strong></span>
+            <span className="inline-flex min-h-[44px] items-center gap-2 rounded-[14px] bg-lv-card px-3 text-[13px] text-lv-text-2">
+              <span className={clsx('h-2 w-2 rounded-full', pronoteState === 'error' ? 'bg-[var(--lv-negative)]' : pronoteState === 'warn' ? 'bg-[#FEE75C]' : 'bg-[var(--lv-positive)]')} />
+              Pronote{lastSync && <span className="text-lv-muted">· {lastSync}</span>}
             </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 overflow-x-auto w-full lg:w-auto pb-2 lg:pb-0">
-            {isTeacher && (
-              <button
-                onClick={() => setSelectedClass('my_courses')}
-                className={clsx(
-                  "px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0 flex items-center gap-1.5",
-                  selectedClass === 'my_courses'
-                    ? "bg-purple-600 text-white shadow-md shadow-purple-600/30"
-                    : "bg-white/5 text-discord-muted hover:text-white hover:bg-white/10 border border-white/5"
-                )}
-              >
-                <User className="w-3.5 h-3.5" />
-                Mes cours
-              </button>
-            )}
-
-            <button
-              onClick={() => setSelectedClass('all')}
-              className={clsx(
-                "px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0",
-                selectedClass === 'all'
-                  ? "bg-white/20 text-white border border-white/20 shadow-md"
-                  : "bg-white/5 text-discord-muted hover:text-white hover:bg-white/10 border border-white/5"
-              )}
-            >
-              Toutes les classes
+            <button onClick={() => loadData(true)} disabled={loading} className="btn btn-ghost" title="Forcer la synchronisation Pronote">
+              {loading && <Spinner />} Actualiser
             </button>
-
-            {classes.map(c => (
-              <button
-                key={c.name}
-                onClick={() => setSelectedClass(c.name)}
-                className={clsx(
-                  "px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all shrink-0",
-                  areClassesMatching(selectedClass, c.name) && selectedClass !== 'all' && selectedClass !== 'my_courses'
-                    ? "bg-discord-blurple text-white border border-discord-blurple shadow-lg shadow-discord-blurple/20"
-                    : "bg-white/5 text-discord-muted hover:text-white hover:bg-white/10 border border-white/5"
-                )}
-              >
-                {c.name}
-              </button>
-            ))}
           </div>
+        }
+      />
+
+      {isAdmin && <PronoteAlert status={pronoteStatus} />}
+
+      <div className="mb-5 space-y-3">
+        <Tabs label="Jour" tabs={dayTabs} value={String(selectedDay)} onChange={id => setSelectedDay(Number(id))} />
+        {!isStudent && (
+          <Tabs label="Classe" tabs={classTabs} value={classValue} onChange={setSelectedClass} />
         )}
       </div>
 
-      {/* Grille des Cours */}
       {loading ? (
-        <div className="glass-card p-16 flex flex-col items-center justify-center text-center">
-          <Loader2 className="w-10 h-10 animate-spin text-discord-blurple mb-4" />
-          <p className="text-discord-muted font-bold">Synchronisation des cours...</p>
+        <div className="space-y-3">
+          {[0, 1, 2].map(i => <Skeleton key={i} className="h-[92px] rounded-[18px]" />)}
         </div>
       ) : filteredCourses.length === 0 ? (
-        <div className="glass-card p-16 flex flex-col items-center justify-center text-center">
-          <div className="w-16 h-16 rounded-3xl bg-white/5 flex items-center justify-center text-discord-muted mb-4 border border-white/10">
-            <Clock className="w-8 h-8 opacity-40" />
-          </div>
-          <h3 className="text-xl font-bold text-white mb-1">Aucun cours programmé</h3>
-          <p className="text-discord-muted text-sm max-w-md">
+        <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+          <Papicon name="calendar" size={32} className="mx-auto text-lv-muted" />
+          <h3 className="mt-3 text-[17px] font-bold text-lv-text">Aucun cours programmé</h3>
+          <p className="mx-auto mt-1 max-w-md text-[14px] text-lv-muted">
             {isStudent
-              ? (selectedDay === -1
-                ? `Aucun cours n'est actuellement programmé pour votre classe (${studentClass}).`
-                : `Aucun cours n'est programmé ce jour pour votre classe (${studentClass}).`
-              )
+              ? (selectedDay === -1 ? `Aucun cours n’est programmé pour ta classe (${studentClass}).` : `Aucun cours ce jour pour ta classe (${studentClass}).`)
               : (selectedDay === -1
-                ? `Il n'y a aucun cours programmé sur l'ensemble de la semaine${selectedClass && selectedClass !== 'all' ? ` pour la classe ${selectedClass}` : ''}.`
-                : `Il n'y a aucun cours sur l'emploi du temps pour ce jour${selectedClass && selectedClass !== 'all' ? ` pour la classe ${selectedClass}` : ''}.`
-              )
-            }
+                ? `Aucun cours sur la semaine${selectedClass && selectedClass !== 'all' ? ` pour ${selectedClass}` : ''}.`
+                : `Aucun cours ce jour${selectedClass && selectedClass !== 'all' ? ` pour ${selectedClass}` : ''}.`)}
           </p>
-          <div className="mt-4 flex flex-wrap gap-2 justify-center">
-            {selectedDay !== -1 && (
-              <button
-                onClick={() => setSelectedDay(-1)}
-                className="px-4 py-2 rounded-xl bg-discord-blurple/20 hover:bg-discord-blurple/30 text-discord-blurple font-bold text-xs transition-all border border-discord-blurple/30"
-              >
-                Voir tous les jours
-              </button>
-            )}
-            {!isStudent && selectedClass !== 'all' && (
-              <button
-                onClick={() => setSelectedClass('all')}
-                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs transition-all border border-white/10"
-              >
-                Voir toutes les classes
-              </button>
-            )}
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {selectedDay !== -1 && <button onClick={() => setSelectedDay(-1)} className="btn btn-ghost">Voir tous les jours</button>}
+            {!isStudent && selectedClass !== 'all' && <button onClick={() => setSelectedClass('all')} className="btn btn-ghost">Toutes les classes</button>}
           </div>
+        </div>
+      ) : selectedDay === -1 ? (
+        <div className="space-y-6">
+          {groups.map(g => (
+            <section key={g.day}>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">{DAY_NAMES[g.day]}</h2>
+              <ul className="space-y-2">{g.items.map(renderCourse)}</ul>
+            </section>
+          ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredCourses.map(course => {
-            const isOngoing = isCourseOngoing(course)
-            const isCancelled = course.status === 'annule' || course.status === 'prof_absent'
-            const isModified = course.status === 'modifie' || course.status === 'deplace'
-
-            return (
-              <div
-                key={course.id}
-                className={clsx(
-                  "relative rounded-3xl p-6 transition-all duration-300 border flex flex-col justify-between group overflow-hidden",
-                  isOngoing
-                    ? "bg-discord-blurple/15 border-discord-blurple/60 shadow-[0_0_30px_rgba(88,101,242,0.25)] ring-1 ring-discord-blurple/50"
-                    : isCancelled
-                    ? "bg-rose-950/20 border-rose-500/30 opacity-80"
-                    : isModified
-                    ? "bg-amber-950/20 border-amber-500/30"
-                    : "glass-card hover:border-white/20"
-                )}
-              >
-                {/* Liseré de couleur matière */}
-                <div 
-                  className="absolute top-0 left-0 right-0 h-1.5 opacity-90"
-                  style={{ backgroundColor: course.color || '#5865F2' }}
-                />
-
-                <div>
-                  {/* Badge en-tête : Classe + Jour si "Tous les jours" + Statut */}
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-white/10 text-white/90 border border-white/5">
-                        {course.target_class}
-                      </span>
-                      {selectedDay === -1 && (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-discord-blurple/20 text-discord-blurple border border-discord-blurple/30">
-                          {['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'][course.day_of_week] || 'Jour'}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isOngoing && (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 animate-pulse">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                          En cours
-                        </span>
-                      )}
-                      {isCancelled && (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center gap-1">
-                          <XCircle className="w-3 h-3" />
-                          {course.status === 'prof_absent' ? 'Prof Absent' : 'Annulé'}
-                        </span>
-                      )}
-                      {isModified && (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3" />
-                          Modifié
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Matière */}
-                  <h3 className={clsx(
-                    "text-2xl font-black tracking-tight mb-2",
-                    isCancelled ? "line-through text-white/50" : "text-white"
-                  )}>
-                    {course.subject}
-                  </h3>
-
-                  {/* Horaires */}
-                  <div className="flex items-center gap-2 text-discord-blurple font-bold text-sm mb-4">
-                    <Clock className="w-4 h-4 shrink-0" />
-                    <span>
-                      {course.start_time.slice(0, 5)} - {course.end_time.slice(0, 5)}
-                    </span>
-                  </div>
-
-                  {/* Salle et Professeur */}
-                  <div className="space-y-2 border-t border-white/5 pt-3 text-sm">
-                    <div className="flex items-center gap-2.5 text-gray-300">
-                      <MapPin className="w-4 h-4 text-discord-muted shrink-0" />
-                      <span className="font-semibold">{course.room || 'Salle non précisée'}</span>
-                    </div>
-                    <div className="flex items-center gap-2.5 text-gray-300">
-                      <User className="w-4 h-4 text-discord-muted shrink-0" />
-                      <span className="font-semibold">{course.teacher_name || 'Professeur non spécifié'}</span>
-                    </div>
-                  </div>
-
-                  {/* Note de modification / motif d'absence */}
-                  {course.status_note && (
-                    <div className="mt-3 p-3 rounded-xl bg-white/5 border border-white/10 text-xs text-amber-300 flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                      <span>{course.status_note}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <ul className="space-y-2">
+          {[...filteredCourses].sort((a, b) => a.start_time.localeCompare(b.start_time)).map(renderCourse)}
+        </ul>
       )}
     </div>
   )
