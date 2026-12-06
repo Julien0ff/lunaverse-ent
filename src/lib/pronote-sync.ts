@@ -142,6 +142,17 @@ function resolvePronotePin(loginHex: string, userEnteredPin: string): { pin: str
 /**
  * Associe l'ENT à Pronote via le QR Code Mobile généré par l'application Web de Pronote.
  */
+/**
+ * Account kind to log back in with. Pairing stores the kind Pronote reports,
+ * which is 17 for the « administrateur » space, but Pawnote only knows the
+ * login pages of 6/7/8/14/15/16 (17 would request mobile.undefined.html).
+ * Pairing itself went through the direction page (kind 16), so use that.
+ */
+export function pronoteLoginKind(kind: unknown): AccountKind {
+  const k = Number(kind) || 14
+  return ([6, 7, 8, 14, 15, 16].includes(k) ? k : 16) as AccountKind
+}
+
 export async function pairPronoteWithQr({ qr, pin }: { qr: string | any; pin: string }) {
   let qrObj = qr
 
@@ -253,7 +264,7 @@ export async function pairPronoteWithQr({ qr, pin }: { qr: string | any; pin: st
     url: refreshInfo.url,
     token: refreshInfo.token,
     username: refreshInfo.username,
-    kind: refreshInfo.kind,
+    kind: pronoteLoginKind(refreshInfo.kind),
     deviceUUID: oldCreds?.deviceUUID || deviceUUID,
     navigatorIdentifier: refreshInfo.navigatorIdentifier || oldCreds?.navigatorIdentifier || undefined,
     connected_at: new Date().toISOString(),
@@ -351,7 +362,7 @@ export async function syncPronoteData() {
     const newSession = createSessionHandle()
     const res = await loginToken(newSession, {
       url: creds.url,
-      kind: (Number(creds.kind) || 14) as AccountKind,
+      kind: pronoteLoginKind(creds.kind),
       username: creds.username,
       token: effectiveToken,
       deviceUUID: effectiveDeviceUUID,
@@ -653,7 +664,7 @@ export async function syncPronoteData() {
     }
   }
 
-  const isStaff = Number(creds.kind) === 14 || Number(creds.kind) === 15 || Number(creds.kind) === 16
+  const isStaff = [14, 15, 16].includes(pronoteLoginKind(creds.kind))
   let pronoteClassesToFetch: Array<{ id: string | number; pronoteName: string; entName: string; kind: number }> = []
   let pronoteGroupsToFetch: Array<{ id: string | number; pronoteName: string; entName: string; kind: number }> = []
   const availablePronoteClasses: Array<{ id: string | number; name: string; kind: number }> = []
