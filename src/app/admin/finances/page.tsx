@@ -109,7 +109,7 @@ export default function AdminFinancesPage() {
                   onChange={e => { setTaxUserSearch(e.target.value); setTaxPickerOpen(true) }} onFocus={() => setTaxPickerOpen(true)} className="lv-input !pl-10" />
               </div>
               {taxPickerOpen && (
-                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+                <div className="lv-drop absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
                   <button onClick={() => { setTaxSelectedIds(users.map(u => u.id)); setTaxPickerOpen(false); setTaxUserSearch('') }}
                     className="flex min-h-[48px] w-full items-center gap-2 border-b border-lv-line px-3 text-left text-[14px] font-semibold text-lv-accent hover:bg-lv-card-hover">
                     <Papicon name="check" size={16} /> Tout le serveur ({users.length})

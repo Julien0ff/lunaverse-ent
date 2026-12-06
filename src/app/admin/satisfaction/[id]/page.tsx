@@ -200,7 +200,7 @@ export default function SatisfactionDetailPage() {
               {searching && <Spinner className="absolute right-3 top-1/2 -translate-y-1/2" />}
             </div>
             {searchResults.length > 0 && (
-              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+              <div className="lv-drop absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
                 {searchResults.map((m: any) => (
                   <button key={m.user.id} type="button" onClick={() => selectCandidate(m)} className="flex min-h-[52px] w-full items-center gap-3 px-3 text-left hover:bg-lv-card-hover">
                     {m.user.avatar

@@ -40,7 +40,7 @@ function ResultOverlay({ result, onClose }: { result: 'win' | 'lose' | null; onC
 
   const isWin = result === 'win'
   return (
-    <div role="status" className="fixed inset-0 z-[9000] flex cursor-pointer items-center justify-center bg-black/70 p-6 backdrop-blur-sm" onClick={onClose}>
+    <div role="status" className="lv-backdrop fixed inset-0 z-[9000] flex cursor-pointer items-center justify-center bg-black/70 p-6 backdrop-blur-sm" onClick={onClose}>
       <div className="lv-sheet flex w-full max-w-xs flex-col items-center gap-3 rounded-[28px] bg-lv-card p-8 text-center shadow-2xl"
         style={isWin ? { background: 'var(--lv-gradient)' } : undefined}>
         <span className={clsx('flex h-16 w-16 items-center justify-center rounded-full', isWin ? 'bg-white text-[#000044]' : 'bg-[rgba(255,138,138,.15)] text-lv-negative')}>

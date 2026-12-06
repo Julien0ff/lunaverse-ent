@@ -11,7 +11,7 @@ const TONES = {
 /** Inline message banner. Errors are alerts; everything else is a polite status. */
 export function Notice({ tone = 'info', children, className }: { tone?: keyof typeof TONES; children: ReactNode; className?: string }) {
   return (
-    <p role={tone === 'negative' ? 'alert' : 'status'} className={clsx('rounded-[14px] px-4 py-3 text-[14px] font-semibold', TONES[tone], className)}>
+    <p role={tone === 'negative' ? 'alert' : 'status'} className={clsx('lv-pop rounded-[14px] px-4 py-3 text-[14px] font-semibold', TONES[tone], className)}>
       {children}
     </p>
   )

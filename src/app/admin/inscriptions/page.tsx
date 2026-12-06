@@ -226,7 +226,7 @@ export default function AdminInscriptionsPage() {
       <PageHeader title="Inscriptions" subtitle="Demandes d’inscription au serveur RP, reçues depuis Discord." />
       {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'} className="mb-4">{msg.text}</Notice>}
 
-      <details className="group mb-5 rounded-[var(--lv-r-card)] bg-lv-card">
+      <details className="lv-collapse group mb-5 rounded-[var(--lv-r-card)] bg-lv-card">
         <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-5 text-[15px] font-semibold text-lv-text [&::-webkit-details-marker]:hidden">
           <Papicon name="gears" size={18} className="text-lv-muted" /> Salons Discord
           <span className="ml-auto text-[13px] font-normal text-lv-muted">{salonAdmin && salonReponses ? 'Configurés' : 'À configurer'}</span>

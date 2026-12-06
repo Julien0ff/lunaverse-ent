@@ -30,6 +30,46 @@
   --lv-tabbar: calc(60px + var(--lv-safe-bottom));
 }
 
+/* ─── Open / close motion ───────────────────────────────────── */
+@keyframes lv-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lv-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes lv-slide-up   { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes lv-slide-down { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes lv-pop-in  { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes lv-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes lv-drop-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes lv-tab-bounce { 0% { transform: scale(.82); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes lv-spin-in { from { opacity: 0; transform: rotate(-90deg) scale(.6); } to { opacity: 1; transform: none; } }
+
+/* Dimmed backdrop behind dialogs and sheets. */
+.lv-backdrop { animation: lv-fade-in var(--lv-base) ease both; }
+.lv-backdrop[data-closing] { animation: lv-fade-out 180ms ease both; }
+
+/* Dialog: slides up from the bottom on phones, pops in from md. */
+.lv-dialog { animation: lv-slide-up 320ms var(--lv-ease) both; }
+.lv-dialog[data-closing] { animation: lv-slide-down 200ms cubic-bezier(.4, 0, 1, 1) both; }
+@media (min-width: 768px) {
+  .lv-dialog { animation: lv-pop-in 240ms var(--lv-ease) both; }
+  .lv-dialog[data-closing] { animation: lv-pop-out 160ms ease-in both; }
+}
+
+/* Dropdowns and search suggestions. */
+.lv-drop { transform-origin: top center; animation: lv-drop-in 160ms var(--lv-ease) both; }
+
+/* <details> panels: content eases in when opened. */
+.lv-collapse[open] > :not(summary) { animation: lv-drop-in 200ms var(--lv-ease) both; }
+.lv-collapse summary { transition: background var(--lv-fast) var(--lv-ease); }
+
+/* Inline messages (Notice). */
+.lv-pop { animation: lv-pop-in 220ms var(--lv-ease) both; }
+
+/* Tab bar: the icon bounces when its tab becomes active; menu ⇄ cross spins. */
+.lv-tab-active { animation: lv-tab-bounce 360ms var(--lv-ease); }
+.lv-spin-in { animation: lv-spin-in 220ms var(--lv-ease) both; }
+
+/* Colour changes on pills and chips ease instead of snapping. */
+.lv-press { transition: transform var(--lv-fast) var(--lv-ease), background-color var(--lv-base) var(--lv-ease), color var(--lv-base) var(--lv-ease); }
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --lv-fast: 0ms;
@@ -125,7 +165,8 @@ a.lv-card:hover, .lv-card-link:hover { background: var(--lv-card-hover); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lv-page, .lv-rise, .lv-sheet, .lv-loader-logo { animation: none; }
+  .lv-page, .lv-rise, .lv-sheet, .lv-loader-logo, .lv-backdrop, .lv-dialog, .lv-drop, .lv-pop, .lv-tab-active, .lv-spin-in,
+  .lv-collapse[open] > :not(summary) { animation: none !important; }
   .lv-loader-bar { animation: none; width: 100%; opacity: .6; }
   .lv-skeleton { animation: none; }
   .lv-press:active { transform: none; }

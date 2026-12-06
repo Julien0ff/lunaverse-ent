@@ -277,7 +277,7 @@ export default function AdminPronotePage() {
             </div>
 
             {((status!.lastSyncLogs && status!.lastSyncLogs.length > 0) || (status!.lastSyncErrors && status!.lastSyncErrors.length > 0) || status!.lastError) && (
-              <details className="group rounded-[16px] bg-[var(--lv-active)]">
+              <details className="lv-collapse group rounded-[16px] bg-[var(--lv-active)]">
                 <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 px-4 text-[14px] font-semibold text-lv-text [&::-webkit-details-marker]:hidden">
                   Journal de la dernière synchro
                   {(status!.lastError || (status!.lastSyncErrors?.length ?? 0) > 0) && <Badge tone="negative">Erreurs</Badge>}

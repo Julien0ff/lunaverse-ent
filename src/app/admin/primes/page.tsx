@@ -88,7 +88,7 @@ export default function AdminPrimesPage() {
                   placeholder="Pseudo ou nom RP" required className="lv-input" />
               </Field>
               {searchFocused && username.length > 0 && (
-                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+                <div className="lv-drop absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
                   {matches.slice(0, 10).map(u => (
                     <button key={u.id} type="button"
                       onMouseDown={e => { e.preventDefault(); setUsername(u.nickname_rp || u.username); setSelectedUserId(u.discord_id || u.id); setSearchFocused(false) }}
