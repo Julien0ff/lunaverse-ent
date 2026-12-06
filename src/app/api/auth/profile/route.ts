@@ -1,6 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
+import { fetchDiscordAvatarUrl } from '@/lib/discord-avatar'
 
 export async function POST() {
     try {
@@ -15,9 +16,14 @@ export async function POST() {
         const admin = createSupabaseAdmin()
         const meta = user.user_metadata || {}
 
+        const discordId = meta.provider_id || meta.sub || user.id
+        // The session metadata keeps the avatar from the last login; ask Discord
+        // for the current one so a new profile picture shows without re-login.
+        const avatarUrl = (await fetchDiscordAvatarUrl(discordId)) ?? meta.avatar_url ?? null
+
         const profileData = {
             id: user.id,
-            discord_id: meta.provider_id || meta.sub || user.id,
+            discord_id: discordId,
             username:
                 meta.custom_claims?.global_name ||
                 meta.full_name ||
@@ -25,7 +31,7 @@ export async function POST() {
                 meta.user_name ||
                 meta.preferred_username ||
                 'Joueur',
-            avatar_url: meta.avatar_url || null,
+            avatar_url: avatarUrl,
         }
 
         const { data: upserted, error: upsertErr } = await admin
