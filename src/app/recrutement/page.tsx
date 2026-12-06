@@ -1,7 +1,13 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { Briefcase, ChevronDown, CheckCircle2, Copy, Loader2, Info, Users, MonitorPlay, GraduationCap, Gavel, FileText, Calendar, Clock, Lock, ArrowRight, ShieldCheck, Gamepad2, Mic2, FileSearch, HelpCircle, BookOpen, UserPlus, FileSignature, AlertCircle, Camera, Stethoscope, Scissors, ShieldAlert, FileQuestion, Megaphone, Coffee, Upload, Send, ClipboardCheck, Shield, Heart, X, CalendarCheck } from 'lucide-react'
+import Image from 'next/image'
+import { Papicon, type PapiconName } from '@/components/icons/Papicon'
+import { Modal } from '@/components/ui/Modal'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
 import Link from 'next/link'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
@@ -10,22 +16,22 @@ import { useAuth } from '@/context/AuthContext'
 // Fallback static info for known roles
 const ROLE_TEMPLATES: Record<string, any> = {
   'Professeur': {
-    icon: GraduationCap, color: 'discord-blurple',
+    icon: 'graduation-hat' as PapiconName,
     description: 'En tant que professeur, vous êtes le cœur de l\'enseignement à LunaVerse. Vous devrez préparer et donner des cours, encadrer les élèves et faire respecter la discipline dans vos classes.',
     requis: ['Maîtrise d\'une ou plusieurs matières (RP)', 'Bonne élocution et pédagogie', 'Patience et autorité naturelle', 'Activité régulière']
   },
   'AED': {
-    icon: Shield, color: 'discord-error',
+    icon: 'lock' as PapiconName,
     description: 'Les AED sont les garants de la sécurité et du bon fonctionnement de l\'établissement. Vous gérerez les conflits, surveillerez les couloirs et appliquerez les sanctions.',
     requis: ['Sang-froid et fermeté face aux conflits', 'Bonne connaissance du règlement intérieur', 'Capacité à travailler en équipe', 'Impartialité']
   },
   'Infirmier(e)': {
-    icon: Heart, color: 'discord-success',
+    icon: 'heart' as PapiconName,
     description: 'L\'infirmerie est un lieu de passage fréquent. Vous devrez soigner les petites blessures, gérer les urgences médicales et écouter les élèves dans le besoin.',
     requis: ['Bases du RP Médical / Secourisme', 'Grande écoute et empathie', 'Réactivité en cas d\'accident', 'Respect strict du secret médical']
   },
   'Psychologue': {
-    icon: Users, color: 'discord-warning',
+    icon: 'text-bubble' as PapiconName,
     description: 'Le/La psychologue de l\'école accompagne les élèves en difficulté (harcèlement, phobie scolaire, problèmes familiaux).',
     requis: ['Maturité et grand sens de l\'écoute', 'Capacité d\'analyse psychologique', 'Bon relationnel avec les jeunes', 'Très bonne orthographe']
   }
@@ -278,7 +284,7 @@ export default function RecrutementPage() {
         if (p.capacity > 0) {
           const tplName = Object.keys(ROLE_TEMPLATES).find(k => p.name.includes(k) || k.includes(p.name))
           const template = tplName ? ROLE_TEMPLATES[tplName] : {
-            icon: Users, color: 'discord-warning',
+            icon: 'user' as PapiconName,
             description: `Le poste de ${p.name} est actuellement ouvert au recrutement.`,
             requis: ['Sérieux et motivation', 'Activité régulière']
           }
@@ -293,629 +299,317 @@ export default function RecrutementPage() {
     return roles
   }, [effectifs])
 
+  const inApplication = !!(selectedRoleToApply || myApplication)
+  const finished = myApplication && ['accepted', 'refused'].includes(myApplication.status)
+  const openReschedule = () => {
+    setRescheduleDate(''); setRescheduleReason(''); setRescheduleError(''); setRescheduleSuccess('')
+    setShowRescheduleModal(true)
+  }
+  const steps: { label: string; done: boolean; icon: PapiconName; tone?: 'positive' | 'negative' }[] = [
+    { label: 'Candidature', done: !!myApplication, icon: 'paper' },
+    { label: 'Planification', done: !!myApplication?.scheduled_at, icon: 'calendar' },
+    { label: 'Convocation', done: !!myApplication?.vocal_channel_name, icon: 'phone' },
+    {
+      label: 'Résultat', done: !!finished, icon: 'star',
+      tone: myApplication?.status === 'accepted' ? 'positive' : myApplication?.status === 'refused' ? 'negative' : undefined,
+    },
+  ]
+  const choiceClass = (on: boolean) => clsx('lv-press min-h-[40px] rounded-[12px] px-3 text-[14px] font-semibold',
+    on ? 'bg-[var(--lv-accent)] text-white' : 'bg-[var(--lv-active)] text-lv-text-2 hover:bg-lv-card-hover hover:text-lv-text')
+
   return (
-    <div className="min-h-screen bg-[var(--discord-dark)] text-white selection:bg-discord-blurple/30 selection:text-white pb-32">
-      {/* Navbar */}
-      <nav className="h-16 border-b border-white/10 bg-black/20 backdrop-blur-md sticky top-0 z-50">
-        <div className="max-w-5xl mx-auto px-4 h-full flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="LunaVerse" className="w-10 h-10 rounded-xl" />
-            <div>
-              <h1 className="font-black leading-none">LunaVerse</h1>
-              <p className="text-[10px] font-bold text-discord-muted uppercase tracking-widest">Recrutement</p>
-            </div>
-          </div>
+    <div className="min-h-[100dvh] bg-lv-bg pb-24 text-lv-text">
+      <nav className="sticky top-0 z-50 border-b border-lv-line bg-lv-bg/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
+          <Link href="/" className="flex items-center gap-3">
+            <Image src="/logo.png" alt="" width={36} height={36} className="rounded-[10px]" />
+            <span>
+              <span className="block text-[16px] font-bold leading-tight">LunaVerse</span>
+              <span className="block text-[12px] text-lv-muted">Recrutement</span>
+            </span>
+          </Link>
           {ready && profile ? (
             <div className="flex items-center gap-3">
-              <span className="text-sm font-bold text-discord-muted hidden sm:block">Connecté en tant que {profile.username}</span>
-              <Link href="/" className="text-sm font-bold text-white bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg transition-colors">
-                Aller sur l'ENT
-              </Link>
+              <span className="hidden text-[13px] text-lv-muted sm:block">Connecté : {profile.username}</span>
+              <Link href="/dashboard" className="btn btn-ghost">Aller sur l’ENT</Link>
             </div>
           ) : (
-            <button onClick={handleLogin} className="text-sm font-bold text-white bg-discord-blurple hover:bg-discord-blurple/80 px-4 py-2 rounded-lg transition-colors">
-              Se connecter (Discord)
-            </button>
+            <button onClick={handleLogin} className="btn btn-primary">Se connecter avec Discord</button>
           )}
         </div>
       </nav>
 
-      {/* Hero */}
-      <div className="max-w-3xl mx-auto px-4 pt-16 pb-12 animate-slideIn text-center">
-        {selectedRoleToApply || myApplication ? (
-          <div className="w-16 h-16 bg-discord-blurple/20 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-[0_0_30px_rgba(88,101,242,0.3)]">
-            <ClipboardCheck className="w-8 h-8 text-discord-blurple" />
-          </div>
+      <header className="mx-auto max-w-3xl px-4 pb-10 pt-14 text-center">
+        {inApplication ? (
+          <h1 className="text-[32px] font-extrabold tracking-[-.03em] md:text-[44px]">Votre candidature</h1>
         ) : (
-          <div className="w-16 h-16 bg-discord-blurple/20 rounded-2xl flex items-center justify-center mx-auto mb-6">
-            <Users className="w-8 h-8 text-discord-blurple" />
-          </div>
+          <h1 className="text-[32px] font-extrabold leading-[1.1] tracking-[-.03em] md:text-[52px]">
+            Rejoignez l’équipe <span className="bg-clip-text text-transparent" style={{ backgroundImage: 'linear-gradient(90deg,#a9b4ff,#3346ff)' }}>éducative</span> de LunaVerse
+          </h1>
         )}
-        <h1 className="text-3xl md:text-5xl font-black tracking-tight mb-4 leading-tight">
-          {selectedRoleToApply || myApplication ? 'Votre Candidature' : (
-            <>
-              Rejoignez l'équipe<br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-discord-blurple to-purple-400">
-                Éducative de LunaVerse
-              </span>
-            </>
-          )}
-        </h1>
-        <p className="text-lg text-discord-muted font-medium max-w-2xl mx-auto leading-relaxed">
-          {selectedRoleToApply || myApplication 
-            ? "Suivez l'avancement de votre candidature en temps réel." 
-            : "L'académie recrute ! Consultez nos postes ouverts et déposez votre candidature pour intégrer notre équipe."}
+        <p className="mx-auto mt-4 max-w-xl text-[16px] text-lv-text-2">
+          {inApplication ? 'Suivez l’avancement de votre candidature en temps réel.' : 'L’académie recrute. Consultez les postes ouverts et déposez votre candidature.'}
         </p>
-      </div>
+      </header>
 
-      <div className="w-full max-w-7xl mx-auto px-4 relative z-10">
-        {(selectedRoleToApply || myApplication) ? (
-          <div className="bg-black/20 backdrop-blur-xl border border-white/5 rounded-3xl p-6 md:p-12 shadow-2xl animate-scaleIn relative overflow-hidden">
-            
-            {/* Header Timeline */}
-            <div className="text-center mb-12">
-              <h3 className="text-2xl font-black text-white mb-2">
-                Poste : {myApplication?.target_role || selectedRoleToApply?.title}
-              </h3>
-              <p className="text-discord-muted font-medium">Timeline de Recrutement</p>
+      <div className="mx-auto max-w-6xl px-4">
+        {inApplication ? (
+          <div className="mx-auto max-w-3xl rounded-[var(--lv-r-panel)] bg-lv-panel p-5 md:p-8">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[13px] text-lv-muted">Poste</p>
+                <h2 className="text-[22px] font-extrabold tracking-[-.02em]">{myApplication?.target_role || selectedRoleToApply?.title}</h2>
+              </div>
+              {!myApplication && (
+                <button onClick={() => setSelectedRoleToApply(null)} className="btn btn-ghost"><Papicon name="arrow-left" size={18} /> Les postes</button>
+              )}
             </div>
 
-            {/* Back Button */}
-            {!myApplication && (
-              <button 
-                onClick={() => setSelectedRoleToApply(null)} 
-                className="mb-8 text-discord-blurple font-bold hover:underline text-sm flex items-center"
-              >
-                ← Retour aux postes
-              </button>
+            {/* Progress */}
+            <ol className="mb-8 grid grid-cols-4 gap-2">
+              {steps.map(st => (
+                <li key={st.label} className="flex flex-col items-center gap-2 text-center">
+                  <span className={clsx('flex h-10 w-10 items-center justify-center rounded-full',
+                    st.tone === 'positive' ? 'bg-[var(--lv-positive)] text-lv-bg'
+                      : st.tone === 'negative' ? 'bg-[var(--lv-negative)] text-lv-bg'
+                      : st.done ? 'bg-[var(--lv-accent)] text-white' : 'bg-lv-card text-lv-muted')}>
+                    <Papicon name={st.done && !st.tone ? 'check' : st.tone === 'negative' ? 'cross' : st.icon} size={18} />
+                  </span>
+                  <span className={clsx('text-[12px] font-semibold sm:text-[13px]', st.done ? 'text-lv-text' : 'text-lv-muted')}>{st.label}</span>
+                </li>
+              ))}
+            </ol>
+
+            {!myApplication ? (
+              <section className="rounded-[var(--lv-r-card)] bg-lv-card p-5 md:p-6">
+                <h3 className="mb-5 text-[18px] font-bold">Formulaire de candidature</h3>
+                {!ready || !profile ? (
+                  <div className="py-4 text-center">
+                    <p className="mb-4 text-[14px] text-lv-muted">Connectez-vous avec Discord pour postuler.</p>
+                    <button onClick={handleLogin} className="btn btn-primary">Se connecter avec Discord</button>
+                  </div>
+                ) : successMsg ? (
+                  <p role="status" className="rounded-[14px] bg-[rgba(126,224,168,.12)] px-4 py-3 text-center text-[15px] font-semibold text-lv-positive">{successMsg}</p>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <Field id="rp-first" label="Prénom RP *">
+                        <input id="rp-first" type="text" value={rpFirstname} onChange={e => setRpFirstname(e.target.value)} className="lv-input" placeholder="ex. John" />
+                      </Field>
+                      <Field id="rp-last" label="Nom RP *">
+                        <input id="rp-last" type="text" value={rpLastname} onChange={e => setRpLastname(e.target.value)} className="lv-input" placeholder="ex. Doe" />
+                      </Field>
+                    </div>
+
+                    {selectedRoleToApply?.id === 'Professeur' && (
+                      <>
+                        <fieldset>
+                          <legend className="mb-2 text-[14px] font-semibold text-lv-text-2">Matière souhaitée *</legend>
+                          <div className="flex flex-wrap gap-2">
+                            {effectifs.classiques?.filter((subj: any) => subj.capacity > 0).map((subj: any) => (
+                              <button key={subj.name} type="button" onClick={() => toggleMatiere(subj.name)} aria-pressed={selectedMatiere === subj.name} className={choiceClass(selectedMatiere === subj.name)}>{subj.name}</button>
+                            ))}
+                            {(!effectifs.classiques || effectifs.classiques.length === 0) && <span className="text-[13px] text-lv-muted">Aucune matière disponible</span>}
+                          </div>
+                        </fieldset>
+                        {rpOptions && rpOptions.length > 0 && (
+                          <fieldset>
+                            <legend className="mb-2 text-[14px] font-semibold text-lv-text-2">Ou option souhaitée *</legend>
+                            <div className="flex flex-wrap gap-2">
+                              {rpOptions.filter((opt: any) => opt.capacity > 0).map((opt: any) => {
+                                const name = opt.name || opt
+                                return <button key={name} type="button" onClick={() => toggleMatiere(name)} aria-pressed={selectedMatiere === name} className={choiceClass(selectedMatiere === name)}>{name}</button>
+                              })}
+                            </div>
+                          </fieldset>
+                        )}
+                      </>
+                    )}
+
+                    <Field id="motivation" label="Lettre de motivation *">
+                      <textarea id="motivation" value={motivation} onChange={e => setMotivation(e.target.value)} className="lv-input min-h-[140px] resize-y" placeholder="Expliquez pourquoi ce poste vous intéresse…" />
+                    </Field>
+                    <Field id="dispo" label="Vos disponibilités *">
+                      <input id="dispo" type="text" value={disponibilites} onChange={e => setDisponibilites(e.target.value)} className="lv-input" placeholder="ex. tous les soirs après 20 h" />
+                    </Field>
+                    <div>
+                      <p className="mb-2 text-[14px] font-semibold text-lv-text-2">CV ou ressources (facultatif)</p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <label className="btn btn-ghost cursor-pointer">
+                          <Papicon name="paper" size={18} /> Joindre un fichier
+                          <input type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" className="hidden" onChange={e => e.target.files && setCvFile(e.target.files[0])} />
+                        </label>
+                        {cvFile && <span className="truncate text-[13px] font-semibold text-lv-accent">{cvFile.name}</span>}
+                      </div>
+                    </div>
+
+                    {errorMsg && <p role="alert" className="text-[14px] font-semibold text-lv-negative">{errorMsg}</p>}
+                    <button onClick={() => handleSubmit(selectedRoleToApply?.id)} disabled={isSubmitting} className="btn btn-primary w-full">
+                      {isSubmitting ? <Spinner /> : 'Envoyer ma candidature'}
+                    </button>
+                  </div>
+                )}
+              </section>
+            ) : (
+              <div className="space-y-4">
+                {finished && (
+                  <section className={clsx('rounded-[var(--lv-r-card)] p-5', myApplication.status === 'accepted' ? 'bg-[rgba(126,224,168,.1)]' : 'bg-[rgba(255,138,138,.1)]')}>
+                    <h3 className={clsx('text-[18px] font-bold', myApplication.status === 'accepted' ? 'text-lv-positive' : 'text-lv-negative')}>
+                      {myApplication.status === 'accepted' ? 'Candidature acceptée !' : 'Candidature refusée'}
+                    </h3>
+                    <p className="mt-2 text-[14px] text-lv-text-2">
+                      {myApplication.status === 'accepted'
+                        ? 'Félicitations, vous avez réussi l’entretien et faites désormais partie de l’équipe éducative.'
+                        : 'Malheureusement, votre profil n’a pas été retenu cette fois-ci.'}
+                    </p>
+                  </section>
+                )}
+
+                {!finished && (myApplication.vocal_channel_name || myApplication.scheduled_at) && (() => {
+                  const rescheduleRequests: any[] = Array.isArray(myApplication.reschedule_requests) ? myApplication.reschedule_requests : []
+                  const pendingReschedule = rescheduleRequests.find((r: any) => r.status === 'pending')
+                  const latestRefusedReschedule = !pendingReschedule && rescheduleRequests.slice().reverse().find((r: any) => r.status === 'refused')
+                  return (
+                    <section className="space-y-4 rounded-[var(--lv-r-card)] bg-lv-card p-5 md:p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-[18px] font-bold">Convocation à l’oral</h3>
+                          <p className="mt-1 text-[14px] text-lv-muted">Votre dossier a été validé : votre entretien est planifié.</p>
+                        </div>
+                        {myApplication.scheduled_at && <Badge tone="accent">Planifié</Badge>}
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {myApplication.scheduled_at && (
+                          <div className="rounded-[14px] bg-[var(--lv-active)] p-4">
+                            <p className="flex items-center gap-1.5 text-[12px] text-lv-muted"><Papicon name="calendar" size={14} /> Date et heure</p>
+                            <p className="mt-1 text-[15px] font-semibold capitalize">{new Date(myApplication.scheduled_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                            <p className="text-[15px] font-bold text-lv-accent">à {new Date(myApplication.scheduled_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</p>
+                          </div>
+                        )}
+                        <div className="rounded-[14px] bg-[var(--lv-active)] p-4">
+                          <p className="flex items-center gap-1.5 text-[12px] text-lv-muted"><Papicon name="phone" size={14} /> Lieu</p>
+                          <p className="mt-1 text-[15px] font-semibold">{myApplication.vocal_channel_name ? `#${myApplication.vocal_channel_name}` : 'Salon vocal à définir'}</p>
+                          <p className="text-[13px] text-lv-muted">Sur le serveur Discord LunaVerse</p>
+                        </div>
+                      </div>
+
+                      {pendingReschedule && (
+                        <div className="rounded-[14px] bg-[rgba(254,231,92,.08)] p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[14px] font-semibold text-[#FEE75C]">Demande de report en attente de validation</p>
+                            <Badge tone="warning">En examen</Badge>
+                          </div>
+                          <p className="mt-2 text-[14px] text-lv-text-2">Créneau souhaité : <strong className="text-lv-text">{new Date(pendingReschedule.proposed_date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</strong></p>
+                          <p className="mt-2 rounded-[10px] bg-black/25 p-3 text-[13px] italic text-lv-text-2">« {pendingReschedule.reason} »</p>
+                          <div className="mt-2 flex justify-end">
+                            <button onClick={handleCancelReschedule} disabled={isRescheduling} className="min-h-[44px] text-[13px] font-semibold text-lv-negative hover:underline disabled:opacity-50">Annuler cette demande</button>
+                          </div>
+                        </div>
+                      )}
+
+                      {latestRefusedReschedule && (
+                        <div className="rounded-[14px] bg-[rgba(255,138,138,.1)] p-4">
+                          <p className="text-[14px] font-semibold text-lv-negative">Votre précédente proposition de date n’a pas été retenue</p>
+                          {latestRefusedReschedule.refusal_reason && (
+                            <p className="mt-2 rounded-[10px] bg-black/25 p-3 text-[13px] text-lv-text-2"><strong className="text-lv-negative">Motif :</strong> {latestRefusedReschedule.refusal_reason}</p>
+                          )}
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[13px] text-lv-muted">La convocation initiale reste valable.</span>
+                            <button onClick={openReschedule} className="btn btn-primary"><Papicon name="calendar" size={16} /> Proposer une autre date</button>
+                          </div>
+                        </div>
+                      )}
+
+                      {!pendingReschedule && !latestRefusedReschedule && (
+                        <div className="flex flex-col gap-3 border-t border-lv-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                          <span className="text-[13px] text-lv-muted">Un empêchement à cette heure-là ?</span>
+                          <button onClick={openReschedule} className="btn btn-ghost"><Papicon name="calendar" size={16} /> Proposer une autre date</button>
+                        </div>
+                      )}
+                    </section>
+                  )
+                })()}
+
+                {!finished && !myApplication.vocal_channel_name && !myApplication.scheduled_at && (
+                  <section className="rounded-[var(--lv-r-card)] bg-lv-card p-5">
+                    <h3 className="text-[18px] font-bold">Dossier en cours d’analyse</h3>
+                    <p className="mt-2 text-[14px] text-lv-text-2">
+                      Candidature envoyée le <strong className="text-lv-text">{new Date(myApplication.created_at).toLocaleDateString('fr-FR')}</strong>. L’administration étudie votre profil et vous convoquera à un oral si votre dossier est retenu.
+                    </p>
+                  </section>
+                )}
+              </div>
             )}
 
-            {/* Horizontal Timeline (Top) */}
-            <div className="mb-12 relative w-full mx-auto">
-              <div className="hidden md:block absolute top-5 left-8 right-8 h-1 bg-white/10 z-0 overflow-hidden">
-                <div 
-                  className="h-full bg-discord-blurple transition-all duration-1000 ease-in-out" 
-                  style={{ width: !myApplication ? '0%' : ['accepted', 'refused'].includes(myApplication.status) ? '100%' : myApplication.vocal_channel_name ? '66%' : myApplication.scheduled_at ? '33%' : '0%' }}
-                />
-              </div>
-              <div className="flex flex-col md:flex-row justify-between relative z-10 gap-6 md:gap-0">
-                {/* Step 1: Formulaire / Envoyé */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className={clsx("w-10 h-10 rounded-full border-4 border-[var(--discord-dark)] flex items-center justify-center shrink-0 shadow-lg", 
-                    "bg-discord-blurple text-white")}>
-                    {myApplication ? <CheckCircle2 className="w-5 h-5" /> : <ClipboardCheck className="w-5 h-5" />}
-                  </div>
-                  <div className="mt-2 text-center text-sm font-bold text-white">Candidature</div>
-                </div>
-
-                {/* Step 2: Planification */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className={clsx("w-10 h-10 rounded-full border-4 border-[var(--discord-dark)] flex items-center justify-center shrink-0 shadow-lg", 
-                    myApplication?.scheduled_at ? "bg-discord-blurple text-white" : "bg-white/10 text-discord-muted")}>
-                    {myApplication?.scheduled_at ? <CheckCircle2 className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
-                  </div>
-                  <div className={clsx("mt-2 text-center text-sm font-bold", myApplication?.scheduled_at ? "text-white" : "text-discord-muted")}>Planification</div>
-                </div>
-
-                {/* Step 3: Convocation */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className={clsx("w-10 h-10 rounded-full border-4 border-[var(--discord-dark)] flex items-center justify-center shrink-0 shadow-lg", 
-                    myApplication?.vocal_channel_name ? "bg-discord-blurple text-white" : "bg-white/10 text-discord-muted")}>
-                    {myApplication?.vocal_channel_name ? <CheckCircle2 className="w-5 h-5" /> : <Mic2 className="w-5 h-5" />}
-                  </div>
-                  <div className={clsx("mt-2 text-center text-sm font-bold", myApplication?.vocal_channel_name ? "text-white" : "text-discord-muted")}>Convocation</div>
-                </div>
-
-                {/* Step 4: Résultat */}
-                <div className="flex flex-col items-center flex-1">
-                  <div className={clsx("w-10 h-10 rounded-full border-4 border-[var(--discord-dark)] flex items-center justify-center shrink-0 shadow-lg", 
-                    myApplication?.status === 'accepted' ? "bg-discord-success text-white" : 
-                    myApplication?.status === 'refused' ? "bg-discord-error text-white" : "bg-white/10 text-discord-muted")}>
-                    {myApplication?.status === 'accepted' ? <CheckCircle2 className="w-5 h-5" /> : myApplication?.status === 'refused' ? <AlertCircle className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
-                  </div>
-                  <div className={clsx("mt-2 text-center text-sm font-bold", ['accepted', 'refused'].includes(myApplication?.status) ? "text-white" : "text-discord-muted")}>Résultat</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Active Content Area */}
-            <div className="w-full transition-all">
-              {!myApplication ? (
-                // -----------------------------
-                // ETAPE 1: LE FORMULAIRE
-                // -----------------------------
-                <div className="p-6 md:p-8 rounded-2xl border border-white/10 bg-white/5 shadow-xl">
-                  <h3 className="font-bold text-2xl text-white mb-6">Formulaire de Candidature</h3>
-                        
-                        {!ready || !profile ? (
-                          <div className="text-center py-4">
-                            <p className="text-discord-muted mb-4 font-medium text-sm">Connectez-vous avec Discord pour postuler.</p>
-                            <button onClick={handleLogin} className="btn bg-discord-blurple text-white hover:bg-discord-blurple/80 text-sm">
-                              Se connecter avec Discord
-                            </button>
-                          </div>
-                        ) : successMsg ? (
-                          <div className="p-4 rounded-xl bg-discord-success/10 border border-discord-success/30 text-discord-success font-bold text-center">
-                            {successMsg}
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              <div>
-                                <label className="block text-xs font-bold text-discord-muted uppercase mb-1">Prénom RP *</label>
-                                <input 
-                                  type="text" 
-                                  value={rpFirstname}
-                                  onChange={e => setRpFirstname(e.target.value)}
-                                  className="glass-input w-full text-sm py-2" 
-                                  placeholder="Ex: John" 
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-xs font-bold text-discord-muted uppercase mb-1">Nom RP *</label>
-                                <input 
-                                  type="text" 
-                                  value={rpLastname}
-                                  onChange={e => setRpLastname(e.target.value)}
-                                  className="glass-input w-full text-sm py-2" 
-                                  placeholder="Ex: Doe" 
-                                />
-                              </div>
-                            </div>
-
-                            {selectedRoleToApply?.id === 'Professeur' && (
-                              <div className="space-y-4">
-                                <div>
-                                  <label className="block text-xs font-bold text-discord-muted uppercase mb-2">Matière(s) Souhaitée(s) *</label>
-                                  <div className="flex flex-wrap gap-2">
-                                    {effectifs.classiques?.filter((subj: any) => subj.capacity > 0)
-                                      .map((subj: any) => (
-                                        <button
-                                          key={subj.name}
-                                          onClick={() => toggleMatiere(subj.name)}
-                                          className={clsx(
-                                            "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border",
-                                            selectedMatiere === subj.name
-                                              ? "bg-discord-blurple/20 text-discord-blurple border-discord-blurple/50"
-                                              : "bg-white/5 text-discord-muted border-white/5 hover:bg-white/10"
-                                          )}
-                                        >
-                                          {subj.name}
-                                        </button>
-                                    ))}
-                                    {(!effectifs.classiques || effectifs.classiques.length === 0) && (
-                                      <span className="text-discord-muted text-xs">Aucune matière classique disponible</span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {rpOptions && rpOptions.length > 0 && (
-                                  <div>
-                                    <label className="block text-xs font-bold text-discord-muted uppercase mb-2">Ou Option(s) Souhaitée(s) *</label>
-                                    <div className="flex flex-wrap gap-2">
-                                      {rpOptions.filter((opt: any) => opt.capacity > 0).map((opt: any) => (
-                                          <button
-                                            key={opt.name || opt}
-                                            onClick={() => toggleMatiere(opt.name || opt)}
-                                            className={clsx(
-                                              "px-3 py-1.5 rounded-lg text-xs font-bold transition-all border",
-                                              selectedMatiere === (opt.name || opt)
-                                                ? "bg-discord-blurple/20 text-discord-blurple border-discord-blurple/50"
-                                                : "bg-white/5 text-discord-muted border-white/5 hover:bg-white/10"
-                                            )}
-                                          >
-                                            {opt.name || opt}
-                                          </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                            <div>
-                              <label className="block text-xs font-bold text-discord-muted uppercase mb-1">Lettre de Motivation *</label>
-                              <textarea 
-                                value={motivation}
-                                onChange={e => setMotivation(e.target.value)}
-                                className="glass-input w-full min-h-[120px] !resize-y py-2 text-sm" 
-                                placeholder="Expliquez pourquoi..."
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold text-discord-muted uppercase mb-1">Vos Disponibilités *</label>
-                              <input 
-                                type="text" 
-                                value={disponibilites}
-                                onChange={e => setDisponibilites(e.target.value)}
-                                className="glass-input w-full text-sm py-2" 
-                                placeholder="Ex: Tous les soirs..."
-                              />
-                            </div>
-
-                            <div>
-                              <label className="block text-xs font-bold text-discord-muted uppercase mb-1">CV ou Ressources (Optionnel)</label>
-                              <div className="flex items-center gap-4">
-                                <label className="btn bg-white/5 border border-white/10 hover:bg-white/10 cursor-pointer text-xs py-2 px-3">
-                                  <Upload className="w-3 h-3 mr-2 inline" />
-                                  Joindre un fichier
-                                  <input 
-                                    type="file" 
-                                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
-                                    className="hidden" 
-                                    onChange={e => e.target.files && setCvFile(e.target.files[0])}
-                                  />
-                                </label>
-                                {cvFile && <span className="text-xs text-discord-blurple font-bold">{cvFile.name}</span>}
-                              </div>
-                            </div>
-
-                            {errorMsg && <div className="text-discord-error text-xs font-bold">{errorMsg}</div>}
-
-                            <button 
-                              onClick={() => handleSubmit(selectedRoleToApply?.id)}
-                              disabled={isSubmitting}
-                              className="w-full py-3 rounded-xl font-bold bg-discord-blurple hover:bg-discord-blurple/80 text-white transition-colors flex items-center justify-center gap-2 mt-4"
-                            >
-                              {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
-                              Envoyer ma Candidature
-                            </button>
-                          </div>
-                        )}
-                </div>
-              ) : (
-                // -----------------------------
-                // ETAPE 2 à 4 : STATUT DE LA CANDIDATURE
-                // -----------------------------
-                <div className="space-y-6">
-                  {/* Résultat (if present) */}
-                  {['accepted', 'refused'].includes(myApplication.status) && (
-                    <div className={clsx("p-6 rounded-2xl border shadow-xl",
-                      myApplication.status === 'accepted' ? "border-discord-success/30 bg-discord-success/10" : "border-discord-error/30 bg-discord-error/10"
-                    )}>
-                      <h3 className={clsx("font-bold text-xl", myApplication.status === 'accepted' ? "text-discord-success" : "text-discord-error")}>
-                        {myApplication.status === 'accepted' ? "Candidature Acceptée !" : "Candidature Refusée"}
-                      </h3>
-                      <p className="text-discord-muted mt-2">
-                        {myApplication.status === 'accepted' ? "Félicitations, vous avez réussi l'entretien et êtes désormais intégré(e) à l'équipe éducative." : "Malheureusement, votre profil n'a pas été retenu suite à l'entretien. Vous pourrez retenter votre chance d'ici 7 jours."}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Convocation (if scheduled or vocal channel defined, and not finished) */}
-                  {!['accepted', 'refused'].includes(myApplication.status) && (myApplication.vocal_channel_name || myApplication.scheduled_at) && (() => {
-                    const rescheduleRequests: any[] = Array.isArray(myApplication.reschedule_requests) ? myApplication.reschedule_requests : []
-                    const pendingReschedule = rescheduleRequests.find((r: any) => r.status === 'pending')
-                    const latestRefusedReschedule = !pendingReschedule && rescheduleRequests.slice().reverse().find((r: any) => r.status === 'refused')
-
-                    return (
-                      <div className="p-6 md:p-8 rounded-2xl border border-discord-blurple/30 bg-discord-blurple/10 shadow-xl space-y-5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <h3 className="font-bold text-2xl text-discord-blurple flex items-center gap-2">
-                              <Mic2 className="w-6 h-6 text-discord-blurple" /> Convocation à l'oral
-                            </h3>
-                            <p className="text-discord-muted text-sm mt-1">
-                              Votre dossier a été validé ! Votre entretien oral est planifié.
-                            </p>
-                          </div>
-                          {myApplication.scheduled_at && (
-                            <span className="self-start sm:self-center px-3 py-1 rounded-full bg-discord-blurple/20 text-discord-blurple border border-discord-blurple/30 text-xs font-black uppercase tracking-wider">
-                              Planifié
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                          {myApplication.scheduled_at && (
-                            <div className="p-4 rounded-xl bg-black/30 border border-white/5 space-y-1">
-                              <span className="text-[10px] font-black uppercase tracking-widest text-discord-muted flex items-center gap-1.5">
-                                <Calendar className="w-3.5 h-3.5 text-discord-blurple" /> Date et Heure
-                              </span>
-                              <div className="text-base font-bold text-white">
-                                {new Date(myApplication.scheduled_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                              </div>
-                              <div className="text-sm font-black text-discord-blurple">
-                                à {new Date(myApplication.scheduled_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                            </div>
-                          )}
-
-                          <div className="p-4 rounded-xl bg-black/30 border border-white/5 space-y-1">
-                            <span className="text-[10px] font-black uppercase tracking-widest text-discord-muted flex items-center gap-1.5">
-                              <Mic2 className="w-3.5 h-3.5 text-discord-blurple" /> Lieu de rendez-vous
-                            </span>
-                            <div className="text-base font-bold text-white">
-                              {myApplication.vocal_channel_name ? `#${myApplication.vocal_channel_name}` : 'Salon vocal à définir'}
-                            </div>
-                            <div className="text-xs text-discord-muted">
-                              Sur le serveur Discord LunaVerse
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Pending Reschedule Alert */}
-                        {pendingReschedule && (
-                          <div className="p-4 rounded-xl border border-yellow-500/30 bg-yellow-500/10 backdrop-blur-sm animate-fadeIn">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 text-yellow-400 font-bold text-sm">
-                                <Clock className="w-4 h-4 animate-spin text-yellow-400 shrink-0" />
-                                Demande de report en attente d'approbation par le staff
-                              </div>
-                              <span className="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300">
-                                En examen
-                              </span>
-                            </div>
-                            <div className="mt-2.5 text-sm text-gray-200">
-                              Créneau souhaité : <strong className="text-white">{new Date(pendingReschedule.proposed_date).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</strong>
-                            </div>
-                            <div className="mt-2 text-xs text-gray-300 italic bg-black/30 p-3 rounded-lg border border-white/5">
-                              « {pendingReschedule.reason} »
-                            </div>
-                            <div className="mt-3 flex justify-end">
-                              <button 
-                                onClick={handleCancelReschedule} 
-                                disabled={isRescheduling}
-                                className="text-xs text-red-400 hover:text-red-300 hover:underline font-bold transition-colors disabled:opacity-50"
-                              >
-                                Annuler cette proposition de report
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Latest Refused Alert */}
-                        {latestRefusedReschedule && (
-                          <div className="p-4 rounded-xl border border-discord-error/30 bg-discord-error/10 backdrop-blur-sm animate-fadeIn">
-                            <div className="flex items-center gap-2 text-discord-error font-bold text-sm">
-                              <AlertCircle className="w-4 h-4 shrink-0" />
-                              Votre précédente proposition de date n'a pas pu être retenue
-                            </div>
-                            {latestRefusedReschedule.refusal_reason && (
-                              <p className="text-xs text-gray-200 mt-2 bg-black/30 p-2.5 rounded-lg border border-white/5">
-                                <strong className="text-discord-error">Motif du staff :</strong> {latestRefusedReschedule.refusal_reason}
-                              </p>
-                            )}
-                            <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
-                              <span className="text-xs text-discord-muted">
-                                La convocation initiale reste d'actualité. Vous pouvez reformuler une autre proposition ci-dessous si besoin.
-                              </span>
-                              <button 
-                                onClick={() => {
-                                  setRescheduleDate('')
-                                  setRescheduleReason('')
-                                  setRescheduleError('')
-                                  setRescheduleSuccess('')
-                                  setShowRescheduleModal(true)
-                                }}
-                                className="px-3.5 py-1.5 rounded-lg bg-discord-blurple hover:bg-discord-blurple/80 text-white font-bold text-xs transition-colors flex items-center gap-1.5 shadow"
-                              >
-                                <Calendar className="w-3.5 h-3.5" /> Reproposer une date
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Button to request reschedule if not already pending */}
-                        {!pendingReschedule && !latestRefusedReschedule && (
-                          <div className="pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/10">
-                            <span className="text-xs text-discord-muted font-medium">
-                              Vous avez un empêchement ou n'êtes pas disponible à cette heure ?
-                            </span>
-                            <button 
-                              onClick={() => {
-                                setRescheduleDate('')
-                                setRescheduleReason('')
-                                setRescheduleError('')
-                                setRescheduleSuccess('')
-                                setShowRescheduleModal(true)
-                              }}
-                              className="px-4 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white transition-all flex items-center gap-2 border border-white/10 hover:border-discord-blurple/50 shadow-md shrink-0 self-start sm:self-auto"
-                            >
-                              <Calendar className="w-4 h-4 text-discord-blurple" />
-                              Indisponible ? Proposer une autre date
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })()}
-
-                  {/* Pending/Analysis (if no scheduled date and no vocal channel yet) */}
-                  {!['accepted', 'refused'].includes(myApplication.status) && !myApplication.vocal_channel_name && !myApplication.scheduled_at && (
-                    <div className="p-6 rounded-2xl border border-white/10 bg-white/5 shadow-xl">
-                      <h3 className="font-bold text-xl text-white">Dossier en cours d'analyse</h3>
-                      <p className="text-discord-muted mt-2">
-                        Candidature soumise le <strong className="text-white">{new Date(myApplication.created_at).toLocaleDateString('fr-FR')}</strong>.<br />
-                        L'administration analyse votre profil et vous convoquera pour un oral si votre dossier est retenu. Gardez un œil sur cette page.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-            </div>
-            
-            {myApplication && ['accepted', 'refused'].includes(myApplication.status) && (
-              <div className="mt-12 text-center">
-                <button 
-                  onClick={() => setMyApplication(null)}
-                  className="btn bg-white/10 hover:bg-white/20 text-white"
-                >
-                  Soumettre une autre candidature
-                </button>
+            {finished && (
+              <div className="mt-8 text-center">
+                <button onClick={() => setMyApplication(null)} className="btn btn-ghost">Soumettre une autre candidature</button>
               </div>
             )}
           </div>
         ) : (
-          <div className="space-y-4">
-            <h2 className="text-sm font-black text-discord-muted uppercase tracking-widest mb-6 flex items-center justify-between">
-              <span>Postes Disponibles</span>
-              {loadingEffectifs && <Loader2 className="w-4 h-4 animate-spin" />}
+          <section>
+            <h2 className="mb-4 flex items-center gap-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">
+              Postes ouverts {loadingEffectifs && <Spinner className="h-3.5 w-3.5" />}
             </h2>
-            
-            {dynamicRoles.length === 0 && !loadingEffectifs && (
-              <div className="p-8 text-center glass-card">
-                <p className="text-discord-muted font-medium">Aucun poste n'est actuellement ouvert au recrutement.</p>
-              </div>
-            )}
-
-            {dynamicRoles.map(role => {
-              const Icon = role.icon
-
-              return (
-                <div 
-                  key={role.id}
-                  className="rounded-2xl transition-all duration-300 overflow-hidden border bg-white/[0.02] border-transparent hover:bg-white/5"
-                >
-                  <div className="px-6 py-5 flex items-center justify-between select-none">
-                    <div className="flex items-center gap-4">
-                      <div className={clsx("w-12 h-12 rounded-xl flex items-center justify-center bg-opacity-20", `bg-${role.color}/20 text-${role.color}`)}>
-                        <Icon className="w-6 h-6" />
-                      </div>
+            {loadingEffectifs && dynamicRoles.length === 0 ? (
+              <div className="grid gap-4 md:grid-cols-2">{[0, 1].map(i => <Skeleton key={i} className="h-[320px] rounded-[var(--lv-r-card)]" />)}</div>
+            ) : dynamicRoles.length === 0 ? (
+              <p className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center text-[15px] text-lv-muted">Aucun poste n’est ouvert au recrutement pour le moment.</p>
+            ) : (
+              <ul className="grid gap-4 md:grid-cols-2">
+                {dynamicRoles.map((role, i) => (
+                  <li key={role.id} className="lv-rise flex flex-col rounded-[var(--lv-r-card)] bg-lv-card p-5 md:p-6" style={{ '--i': i } as React.CSSProperties}>
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[var(--lv-active)] text-lv-accent"><Papicon name={role.icon} size={24} /></span>
                       <div>
-                        <h3 className="text-xl font-black">{role.title}</h3>
-                        <p className="text-sm font-bold text-discord-success">Poste Ouvert</p>
+                        <h3 className="text-[19px] font-extrabold tracking-[-.02em]">{role.title}</h3>
+                        <Badge tone="positive">Poste ouvert</Badge>
                       </div>
                     </div>
-                  </div>
-
-                  <div className="px-6 pb-6 pt-2">
-                    <div className="h-px w-full bg-white/5 mb-6" />
-                    
-                    <div className="mb-4">
-                      <h4 className="text-sm font-black uppercase tracking-widest text-white mb-2">Le Rôle</h4>
-                      <p className="text-discord-muted font-medium mb-6 leading-relaxed">
-                        {role.description}
-                      </p>
-                      
-                      <h4 className="text-sm font-black uppercase tracking-widest text-white mb-2">Prérequis</h4>
-                      <ul className="space-y-2 mb-6">
-                        {role.requis.map((req: string, i: number) => (
-                          <li key={i} className="flex items-center gap-3 text-sm text-discord-muted font-medium bg-black/20 p-2 rounded-lg border border-white/5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-discord-success" />
-                            {req}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="mt-4 flex justify-end">
-                      <button 
-                        onClick={() => handleSelectRole(role)}
-                        className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white font-bold"
-                      >
-                        Candidater pour ce poste
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                    <p className="mt-4 text-[14px] leading-relaxed text-lv-text-2">{role.description}</p>
+                    <h4 className="mb-2 mt-5 text-[13px] font-semibold text-lv-muted">Prérequis</h4>
+                    <ul className="space-y-1.5">
+                      {role.requis.map((req: string, k: number) => (
+                        <li key={k} className="flex items-start gap-2 text-[14px] text-lv-text-2">
+                          <Papicon name="check" size={16} className="mt-0.5 flex-shrink-0 text-lv-positive" /> {req}
+                        </li>
+                      ))}
+                    </ul>
+                    <button onClick={() => handleSelectRole(role)} className="btn btn-primary mt-6 self-start">Candidater</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
       </div>
 
-      {/* Modal Replanification / Report d'entretien */}
-      {showRescheduleModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="bg-[#1e1e24] border border-white/10 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl relative flex flex-col max-h-[90vh] animate-slideUp">
-            {/* Modal Header */}
-            <div className="p-6 border-b border-white/5 flex items-center justify-between shrink-0 bg-white/5">
-              <div>
-                <h3 className="text-xl font-black text-white flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-discord-blurple" /> Proposer une nouvelle date
-                </h3>
-                <p className="text-xs text-discord-muted mt-1">
-                  Indiquez vos disponibilités alternatives et le motif de votre indisponibilité.
-                </p>
-              </div>
-              <button 
-                onClick={() => setShowRescheduleModal(false)}
-                className="p-2 bg-black/20 hover:bg-black/40 rounded-xl text-discord-muted hover:text-white transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto custom-scrollbar bg-black/20">
-              <form id="reschedule-form" onSubmit={handleRescheduleSubmit} className="space-y-5">
-                {myApplication?.scheduled_at && (
-                  <div className="p-3.5 rounded-xl bg-white/5 border border-white/5 text-xs text-discord-muted">
-                    Date actuellement planifiée : <strong className="text-white">{new Date(myApplication.scheduled_at).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</strong>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-discord-muted uppercase tracking-widest block">
-                    Nouvelle Date et Heure souhaitées *
-                  </label>
-                  <input 
-                    type="datetime-local" 
-                    value={rescheduleDate}
-                    onChange={e => setRescheduleDate(e.target.value)}
-                    min={new Date(Date.now() + 5 * 60000).toISOString().slice(0, 16)}
-                    className="glass-input w-full bg-white/5 border-white/10"
-                    required
-                  />
-                  <p className="text-[11px] text-discord-muted">
-                    Sélectionnez un jour et une heure où vous êtes certain(e) de pouvoir vous connecter.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-discord-muted uppercase tracking-widest block">
-                    Motif de votre indisponibilité *
-                  </label>
-                  <textarea 
-                    value={rescheduleReason}
-                    onChange={e => setRescheduleReason(e.target.value)}
-                    className="glass-input w-full bg-white/5 border-white/10 min-h-[110px] resize-y text-sm"
-                    placeholder="Ex: Contrainte professionnelle, cours en présentiel, urgence... Précisez d'autres créneaux si vous en avez."
-                    required
-                  />
-                </div>
-
-                {rescheduleError && (
-                  <div className="p-3 rounded-xl bg-discord-error/10 border border-discord-error/30 text-discord-error text-xs font-bold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    {rescheduleError}
-                  </div>
-                )}
-
-                {rescheduleSuccess && (
-                  <div className="p-3 rounded-xl bg-discord-success/10 border border-discord-success/30 text-discord-success text-xs font-bold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    {rescheduleSuccess}
-                  </div>
-                )}
-              </form>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-6 border-t border-white/5 bg-white/5 shrink-0 flex justify-end gap-3">
-              <button 
-                type="button" 
-                onClick={() => setShowRescheduleModal(false)}
-                className="px-5 py-2.5 rounded-xl font-bold text-discord-muted hover:text-white hover:bg-white/10 transition-colors text-sm"
-              >
-                Annuler
-              </button>
-              <button 
-                type="submit" 
-                form="reschedule-form"
-                disabled={isRescheduling}
-                className="px-5 py-2.5 rounded-xl font-bold bg-discord-blurple hover:bg-discord-blurple/80 text-white transition-colors disabled:opacity-50 flex items-center gap-2 shadow-lg shadow-discord-blurple/20 text-sm"
-              >
-                {isRescheduling ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                Transmettre la demande
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={showRescheduleModal}
+        onClose={() => setShowRescheduleModal(false)}
+        title="Proposer une nouvelle date"
+        footer={<>
+          <button type="button" onClick={() => setShowRescheduleModal(false)} className="btn btn-ghost">Annuler</button>
+          <button type="submit" form="reschedule-form" disabled={isRescheduling} className="btn btn-primary disabled:opacity-50">{isRescheduling ? <Spinner /> : 'Envoyer la demande'}</button>
+        </>}
+      >
+        <form id="reschedule-form" onSubmit={handleRescheduleSubmit} className="space-y-4">
+          {myApplication?.scheduled_at && (
+            <p className="rounded-[12px] bg-[var(--lv-active)] px-3 py-2.5 text-[13px] text-lv-text-2">
+              Date prévue : <strong className="text-lv-text">{new Date(myApplication.scheduled_at).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</strong>
+            </p>
+          )}
+          <Field id="rs-date" label="Nouvelle date et heure *" hint="Choisissez un créneau où vous êtes sûr(e) d’être disponible.">
+            <input id="rs-date" type="datetime-local" value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)} min={new Date(Date.now() + 5 * 60000).toISOString().slice(0, 16)} className="lv-input" required />
+          </Field>
+          <Field id="rs-reason" label="Motif *">
+            <textarea id="rs-reason" value={rescheduleReason} onChange={e => setRescheduleReason(e.target.value)} className="lv-input min-h-[110px] resize-y" placeholder="ex. contrainte professionnelle. Indiquez d’autres créneaux si vous en avez." required />
+          </Field>
+          {rescheduleError && <p role="alert" className="rounded-[12px] bg-[rgba(255,138,138,.12)] px-3 py-2.5 text-[14px] font-semibold text-lv-negative">{rescheduleError}</p>}
+          {rescheduleSuccess && <p role="status" className="rounded-[12px] bg-[rgba(126,224,168,.12)] px-3 py-2.5 text-[14px] font-semibold text-lv-positive">{rescheduleSuccess}</p>}
+        </form>
+      </Modal>
     </div>
   )
 }
