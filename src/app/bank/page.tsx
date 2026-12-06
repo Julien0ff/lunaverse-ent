@@ -3,8 +3,13 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { Wallet, ArrowUpRight, ArrowDownRight, Gift, Clock, Search, Send, Briefcase, FileText, CheckCircle2, AlertCircle, Euro, ChevronDown, Loader2 } from 'lucide-react'
-import Image from 'next/image'
+import { Papicon, type PapiconName } from '@/components/icons/Papicon'
+import { Card } from '@/components/ui/Card'
+import { MoneyCard } from '@/components/ui/MoneyCard'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Amount } from '@/components/ui/Amount'
+import { formatEuros } from '@/lib/format'
 import clsx from 'clsx'
 
 interface Transaction {
@@ -276,465 +281,350 @@ export default function Bank() {
     }
   }
 
+  const dirtyBalance = Number((profile as any)?.dirty_balance ?? 0)
+  const dailyReady = canClaimDaily()
+  const openTab = (tab: typeof activeTab) => {
+    setActiveTab(tab)
+    requestAnimationFrame(() => document.getElementById('bank-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
+
+  const TABS: { id: typeof activeTab; label: string; icon: PapiconName }[] = [
+    { id: 'send', label: t('bank_page.tab_send'), icon: 'card' },
+    { id: 'daily', label: t('bank_page.tab_rewards'), icon: 'sparkles' },
+    { id: 'history', label: t('bank_page.tab_history'), icon: 'clock' },
+    { id: 'declarations', label: t('bank_page.tab_declarations'), icon: 'newspaper' },
+  ]
+
+  const statusTone = (status: string) =>
+    status === 'accepted' ? 'bg-[rgba(126,224,168,.14)] text-lv-positive'
+      : status === 'refused' ? 'bg-[rgba(255,138,138,.14)] text-lv-negative'
+      : 'bg-[rgba(254,231,92,.12)] text-[#FEE75C]'
+
   return (
-    <div className="page-container">
-      <div className="animate-slideIn">
-        <h1 className="text-4xl font-black text-white tracking-tight flex items-center gap-3">
-          <Wallet className="w-10 h-10 text-discord-blurple" />
-          {t('bank_page.title')}
-        </h1>
-        <p className="text-discord-muted mt-1 font-medium">{t('bank_page.subtitle')}</p>
+    <div>
+      <PageHeader title="Banque" subtitle="Ton argent, tes virements et ton historique" />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <MoneyCard
+          className="lg:col-span-2"
+          index={0}
+          label="Compte courant"
+          amount={profile?.balance ?? 0}
+          chips={dailyReady ? ['Daily disponible'] : []}
+          actions={
+            <>
+              <button
+                onClick={() => openTab('send')}
+                className="lv-press min-h-[44px] rounded-[14px] bg-white px-5 text-[14px] font-bold text-[#000044]"
+              >
+                Envoyer de l&apos;argent
+              </button>
+              {dailyReady && (
+                <button
+                  onClick={handleClaimDaily}
+                  disabled={loading}
+                  className="lv-press min-h-[44px] rounded-[14px] bg-white/15 px-5 text-[14px] font-bold text-white hover:bg-white/20 disabled:opacity-60"
+                >
+                  Récupérer le daily · {formatEuros(50)}
+                </button>
+              )}
+            </>
+          }
+        />
+
+        <Card as="div" index={1} className="flex flex-col">
+          <p className="flex items-center gap-2 text-[14px] font-semibold text-lv-text-2">
+            <Papicon name="sparkles" size={18} className="text-lv-accent" /> {t('bank_page.dirty_money')}
+          </p>
+          <p className="mt-2 text-[32px] font-extrabold tracking-[-.04em] text-lv-text [overflow-wrap:anywhere]">
+            <Amount value={dirtyBalance} />
+          </p>
+          <p className="mt-1 text-[13px] text-lv-muted">
+            {dirtySources.length > 0 ? `${dirtySources.length} source${dirtySources.length > 1 ? 's' : ''} à déclarer` : 'Rien à déclarer'}
+          </p>
+          <button
+            onClick={() => openTab('declarations')}
+            className="lv-press mt-auto pt-4 inline-flex min-h-[44px] items-center gap-1 self-start text-[14px] font-semibold text-lv-accent"
+          >
+            Déclarer <Papicon name="chevron-right" size={16} />
+          </button>
+        </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-1 space-y-4">
-          <div className="glass-card p-2 space-y-1">
-            <button
-              onClick={() => setActiveTab('send')}
-              className={clsx(
-                "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 font-bold text-sm",
-                activeTab === 'send' ? "bg-discord-blurple text-white shadow-lg shadow-discord-blurple/20" : "text-discord-muted hover:bg-white/5"
-              )}
-            >
-              <Send className="w-5 h-5" />
-              {t('bank_page.tab_send')}
-            </button>
-            <button
-              onClick={() => setActiveTab('daily')}
-              className={clsx(
-                "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 font-bold text-sm",
-                activeTab === 'daily' ? "bg-discord-success text-discord-darker shadow-lg shadow-discord-success/20" : "text-discord-muted hover:bg-white/5"
-              )}
-            >
-              <Gift className="w-5 h-5" />
-              {t('bank_page.tab_rewards')}
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={clsx(
-                "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 font-bold text-sm",
-                activeTab === 'history' ? "bg-white/10 text-white" : "text-discord-muted hover:bg-white/5"
-              )}
-            >
-              <Clock className="w-5 h-5" />
-              {t('bank_page.tab_history')}
-            </button>
-            <button
-              onClick={() => setActiveTab('declarations')}
-              className={clsx(
-                "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 font-bold text-sm",
-                activeTab === 'declarations' ? "bg-discord-warning text-discord-darker shadow-lg shadow-discord-warning/20" : "text-discord-muted hover:bg-white/5"
-              )}
-            >
-              <FileText className="w-5 h-5" />
-              {t('bank_page.tab_declarations')}
-            </button>
-          </div>
+      {message && (
+        <p
+          role="status"
+          className={clsx(
+            'mt-4 rounded-[14px] px-4 py-3 text-[14px] font-semibold',
+            message.type === 'success' ? 'bg-[rgba(126,224,168,.12)] text-lv-positive' : 'bg-[rgba(255,138,138,.12)] text-lv-negative'
+          )}
+        >
+          {message.text}
+        </p>
+      )}
 
-          <div className="relative h-48 w-full rounded-2xl overflow-hidden p-6 text-white group shadow-xl transition-transform hover:-translate-y-1" style={{ background: 'linear-gradient(135deg, #5865F2, #3b42a0)', boxShadow: '0 15px 35px rgba(88,101,242,0.3)' }}>
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl origin-top-right scale-150 transform-gpu group-hover:scale-110 transition-transform duration-700" />
-            <div className="absolute -bottom-8 -left-8 w-24 h-24 bg-purple-500/30 rounded-full blur-xl" />
-            <div className="relative z-10 flex flex-col h-full justify-between">
-              <div className="flex justify-between items-start">
-                <div>
-                  <p className="text-[10px] uppercase tracking-widest text-white font-bold mb-0.5">{t('bank_page.balance_label')}</p>
-                  <p className="text-3xl font-black text-white">{profile?.balance.toFixed(2)} €</p>
-                </div>
-                <div className="flex flex-col items-end">
-                   <div className="px-2 py-0.5 rounded-md bg-black/40 border border-white/10 text-[9px] font-black text-yellow-400 uppercase tracking-widest mb-2">{t('bank_page.premium')}</div>
-                   {(profile as any)?.dirty_balance > 0 && (
-                     <div className="text-right">
-                       <p className="text-[9px] uppercase tracking-widest text-white font-bold">{t('bank_page.dirty_money')}</p>
-                       <p className="text-sm font-black text-red-400">{(profile as any).dirty_balance.toFixed(0)} €</p>
-                     </div>
-                   )}
-                </div>
-              </div>
-              <div>
-                <p className="font-mono text-lg tracking-[0.2em] text-white/90 mb-1">**** **** **** {(profile?.discord_id || '0000').slice(-4)}</p>
-                <div className="flex justify-between items-end">
-                  <p className="text-sm font-bold uppercase tracking-wider text-white">{profile?.username || t('bank_page.user')}</p>
-                  <p className="text-xs font-black italic text-white">VISA</p>
-                </div>
-              </div>
-            </div>
-          </div>
+      <div id="bank-section" className="mt-6 scroll-mt-6">
+        <div role="tablist" aria-label="Sections de la banque" className="mb-4 flex gap-2 overflow-x-auto no-scrollbar">
+          {TABS.map(tab => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={clsx(
+                'lv-press flex min-h-[44px] flex-shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-semibold',
+                activeTab === tab.id ? 'bg-lv-text text-lv-bg' : 'bg-lv-card text-lv-text-2 hover:bg-lv-card-hover'
+              )}
+            >
+              <Papicon name={tab.icon} size={18} /> {tab.label}
+            </button>
+          ))}
         </div>
 
-      <div className="lg:col-span-2">
-          {activeTab === 'send' && (
-            <div className="glass-card animate-fadeIn">
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xl font-black text-white mb-1">{t('bank_page.new_transfer')}</h3>
-                  <p className="text-sm text-discord-muted">{t('bank_page.transfer_desc')}</p>
-                </div>
-                <div className="space-y-4">
-                  <div className="relative" data-recipient-picker>
-                    <label className="text-xs font-black text-discord-muted uppercase tracking-widest mb-2 block">{t('bank_page.recipient')}</label>
-                    <button
-                      className="glass-input w-full flex items-center justify-between text-left focus:border-discord-blurple"
-                      onClick={() => setRecipientPickerOpen(!recipientPickerOpen)}
-                    >
-                      <span className="truncate">
-                        {recipient ? recipient : t('bank_page.select_recipient')}
-                      </span>
-                      <ChevronDown className={clsx('w-4 h-4 transition-transform', recipientPickerOpen && 'rotate-180')} />
-                    </button>
-                    {recipientPickerOpen && (
-                      <div className="absolute top-full left-0 w-full mt-2 bg-discord-dark/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl z-50 max-h-64 overflow-y-auto flex flex-col custom-scrollbar">
-                        <div className="sticky top-0 bg-discord-dark/95 p-2 border-b border-white/6 z-10">
-                          <input
-                            type="text"
-                            placeholder={t('bank_page.search_by_name')}
-                            className="glass-input w-full !py-1.5 !text-sm"
-                            value={recipientSearch}
-                            onChange={e => setRecipientSearch(e.target.value)}
-                            onClick={e => e.stopPropagation()}
-                            autoFocus
-                          />
-                        </div>
-                        {recipientSuggestions.length === 0 ? (
-                          <div className="p-4 text-center text-xs text-discord-muted italic">
-                            {recipientSearch.length < 2 ? t('bank_page.type_2_chars') : t('bank_page.no_user_found')}
-                          </div>
-                        ) : (
-                          recipientSuggestions.map(u => (
-                            <button
-                              key={u.id}
-                              onClick={() => {
-                                setRecipient(u.username)
-                                setRecipientPickerOpen(false)
-                              }}
-                              className={clsx('w-full flex items-center gap-3 px-3 py-2.5 text-sm text-left transition-colors hover:bg-white/5', recipient === u.username && 'bg-discord-blurple/10 text-discord-blurple')}
-                            >
-                              <div className="w-8 h-8 rounded-full overflow-hidden bg-discord-dark border border-white/10">
-                                <img src={u.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'} alt="" className="w-full h-full object-cover" />
-                              </div>
-                              <span className="font-bold text-white truncate">{u.username}</span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <label className="text-xs font-black text-discord-muted uppercase tracking-widest mb-2 block">{t('bank_page.amount')}</label>
-                    <div className="relative">
-                      <Euro className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-discord-muted" />
+        {activeTab === 'send' && (
+          <Card index={2}>
+            <h2 className="text-[18px] font-bold text-lv-text">{t('bank_page.new_transfer')}</h2>
+            <p className="mt-1 text-[14px] text-lv-muted">{t('bank_page.transfer_desc')}</p>
+            <div className="mt-5 grid gap-4 md:grid-cols-2">
+              <div className="relative" data-recipient-picker>
+                <label className="mb-2 block text-[13px] font-semibold text-lv-text-2">{t('bank_page.recipient')}</label>
+                <button
+                  className="glass-input flex min-h-[44px] w-full items-center justify-between text-left"
+                  onClick={() => setRecipientPickerOpen(!recipientPickerOpen)}
+                  aria-expanded={recipientPickerOpen}
+                >
+                  <span className={clsx('truncate', !recipient && 'text-lv-muted')}>
+                    {recipient ? recipient : t('bank_page.select_recipient')}
+                  </span>
+                  <Papicon name="chevron-right" size={16} className={clsx('transition-transform', recipientPickerOpen ? '-rotate-90' : 'rotate-90')} />
+                </button>
+                {recipientPickerOpen && (
+                  <div className="absolute left-0 top-full z-50 mt-2 flex max-h-64 w-full flex-col overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl custom-scrollbar">
+                    <div className="sticky top-0 z-10 border-b border-lv-line bg-lv-card p-2">
                       <input
-                        type="number"
-                        placeholder="0.00"
-                        className="glass-input !pl-10"
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
+                        type="text"
+                        placeholder={t('bank_page.search_by_name')}
+                        className="glass-input w-full !py-1.5 !text-sm"
+                        value={recipientSearch}
+                        onChange={e => setRecipientSearch(e.target.value)}
+                        onClick={e => e.stopPropagation()}
+                        autoFocus
                       />
                     </div>
-                  </div>
-
-                  {message && (
-                    <div className={clsx(
-                      "p-4 rounded-xl text-sm font-bold animate-fadeIn",
-                      message.type === 'success' ? "bg-discord-success/10 text-discord-success border border-discord-success/20" : "bg-discord-error/10 text-discord-error border border-discord-error/20"
-                    )}>
-                      {message.text}
-                    </div>
-                  )}
-
-                  <button
-                    onClick={handleTransfer}
-                    disabled={loading}
-                    className="btn btn-primary w-full py-4 text-lg mt-4"
-                  >
-                    {loading ? t('bank_page.processing') : t('bank_page.confirm_transfer')}
-                  </button>
-                </div>
-              </div>
-            </div>
-            )}
-
-            {activeTab === 'history' && (
-              <div className="glass-card animate-fadeIn">
-                <h3 className="text-xl font-black text-white mb-6">{t('bank_page.tx_history')}</h3>
-                <div className="space-y-3">
-                  {transactions.length > 0 ? (
-                    transactions.map((tx) => {
-                      const isPending = tx.description?.startsWith('PENDING:')
-                      const displayDesc = isPending ? tx.description.replace('PENDING: ', '') : tx.description
-                      const isOutgoing = tx.from_user_id === profile?.id || tx.amount < 0
-                      
-                      return (
-                        <div key={tx.id} className="flex items-center gap-4 p-4 hover:bg-white/5 rounded-2xl transition-all group border border-transparent hover:border-white/5">
-                          <div className={clsx(
-                            "w-12 h-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110",
-                            !isOutgoing ? "bg-discord-success/20 text-discord-success" : "bg-white/5 text-discord-muted"
-                          )}>
-                            {!isOutgoing ? <ArrowUpRight size={24} /> : <ArrowDownRight size={24} />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <p className="text-white font-bold truncate">{displayDesc || tx.type}</p>
-                              {isPending && (
-                                <span className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tighter bg-orange-500/20 text-orange-500 border border-orange-500/20">
-                                  {t('bank_page.pending')}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-[10px] font-black text-discord-muted uppercase tracking-[0.2em]">
-                              {new Date(tx.created_at || tx.created).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} — {tx.type}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className={clsx(
-                              "text-lg font-black",
-                              !isOutgoing ? "text-discord-success" : "text-discord-error"
-                            )}>
-                              {!isOutgoing ? '+' : ''}{tx.amount.toLocaleString()} €
-                            </p>
-                          </div>
-                        </div>
-                      )
-                    })
-                  ) : (
-                    <div className="p-12 text-center opacity-50">
-                      <Clock className="w-12 h-12 mx-auto mb-4 text-discord-muted" />
-                      <p className="text-discord-muted font-bold text-sm">{t('bank_page.no_tx')}</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-          {activeTab === 'daily' && (
-            <div className="glass-card animate-fadeIn">
-              <h3 className="text-xl font-black text-white mb-6">{t('bank_page.rewards_title')}</h3>
-              <div className="space-y-4">
-                {/* Admin/Manual Prizes */}
-                {pendingBonuses.map((bonus) => (
-                   <div key={bonus.id} className="p-6 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between group animate-scaleIn">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 bg-discord-blurple/20 rounded-xl flex items-center justify-center group-hover:bg-discord-blurple transition-colors">
-                        <ArrowDownRight className="w-6 h-6 text-discord-blurple group-hover:text-white" />
-                      </div>
-                      <div>
-                        <p className="text-white font-black">{bonus.reason}</p>
-                        <p className="text-xs text-discord-muted font-bold uppercase tracking-widest">{t('bank_page.exceptional_reward')}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-2xl font-black text-discord-success mb-2">+{Math.abs(bonus.amount).toFixed(0)}€</p>
-                      <button
-                        onClick={() => handleClaimBonus(bonus.id)}
-                        disabled={loading}
-                        className="btn btn-sm btn-primary"
-                      >
-                        {loading ? '...' : t('bank_page.claim')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-
-                {/* Daily Reward */}
-                <div className="p-6 rounded-2xl bg-white/5 border border-white/5 flex items-center justify-between group">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-discord-success/20 rounded-xl flex items-center justify-center group-hover:bg-discord-success transition-colors">
-                      <Gift className="w-6 h-6 text-discord-success group-hover:text-discord-darker" />
-                    </div>
-                    <div>
-                      <p className="text-white font-black">{t('bank_page.daily_reward')}</p>
-                      <p className="text-xs text-discord-muted font-bold uppercase tracking-widest">
-                        {canClaimDaily() ? t('bank_page.ready_to_claim') : t('bank_page.next_in').replace('{time}', getTimeUntilDaily())}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-2xl font-black text-white mb-2">+50€</p>
-                    <button
-                      onClick={handleClaimDaily}
-                      disabled={!canClaimDaily() || loading}
-                      className={clsx(
-                        "btn btn-sm",
-                        canClaimDaily() ? "btn-success" : "btn-ghost opacity-50"
-                      )}
-                    >
-                      {canClaimDaily() ? t('bank_page.claim') : t('bank_page.wait')}
-                    </button>
-                  </div>
-                </div>
-
-                {pendingBonuses.length === 0 && !canClaimDaily() && (
-                   <div className="p-12 text-center opacity-50">
-                     <Clock className="w-12 h-12 mx-auto mb-4 text-discord-muted" />
-                     <p className="text-white font-bold">{t('bank_page.no_more_rewards')}</p>
-                     <p className="text-sm text-discord-muted">{t('bank_page.come_back')}</p>
-                   </div>
-                )}
-              </div>
-            </div>
-          )}
-
-
-
-          {activeTab === 'declarations' && (
-            <div className="animate-fadeIn space-y-8">
-              <div className="glass-card overflow-hidden relative">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-discord-warning/10 rounded-full blur-3xl -mr-32 -mt-32 pointer-events-none" />
-                
-                <div className="relative z-10 flex items-start gap-4 mb-8">
-                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-discord-warning to-orange-500 flex items-center justify-center shadow-lg shadow-discord-warning/20 flex-shrink-0">
-                    <Briefcase className="w-7 h-7 text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-2xl font-black text-white">{t('bank_page.laundering_title')}</h3>
-                    <p className="text-discord-muted mt-1">{t('bank_page.laundering_desc')}</p>
-                  </div>
-                </div>
-                
-                <div className="space-y-8 relative z-10">
-                  {/* Source Selection List */}
-                  <div className="bg-black/20 p-6 rounded-[2rem] border border-white/5">
-                    <label className="flex items-center gap-2 text-xs font-black text-discord-muted uppercase tracking-widest mb-4">
-                      <span className="w-6 h-px bg-white/10" />
-                      {t('bank_page.dirty_sources')}
-                      <span className="flex-1 h-px bg-white/10" />
-                    </label>
-                    {dirtySources.length === 0 ? (
-                      <div className="py-12 text-center">
-                        <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
-                          <CheckCircle2 className="w-8 h-8 text-discord-muted" />
-                        </div>
-                        <p className="text-white font-bold text-lg">{t('bank_page.no_dirty')}</p>
-                        <p className="text-discord-muted text-sm mt-1">Vos finances sont en règle.</p>
+                    {recipientSuggestions.length === 0 ? (
+                      <div className="p-4 text-center text-[13px] text-lv-muted">
+                        {recipientSearch.length < 2 ? t('bank_page.type_2_chars') : t('bank_page.no_user_found')}
                       </div>
                     ) : (
-                      <div className="grid gap-3 max-h-[300px] overflow-y-auto custom-scrollbar pr-2">
-                        {dirtySources.map((source: any) => (
-                          <button
-                            key={source.id}
-                            onClick={() => {
-                              setSelectedSourceId(source.id)
-                              if (!decReason) setDecReason(`Blanchiment : ${source.source} (${source.amount}€)`)
-                            }}
-                            className={clsx(
-                              "w-full p-5 rounded-2xl border text-left transition-all group flex items-center justify-between",
-                              selectedSourceId === source.id 
-                                ? "bg-gradient-to-r from-discord-warning/20 to-transparent border-discord-warning/50 shadow-[0_0_20px_rgba(254,231,92,0.1)]" 
-                                : "bg-white/5 border-transparent hover:border-white/10 hover:bg-white/10"
-                            )}
-                          >
-                            <div className="flex items-center gap-4">
-                              <div className={clsx(
-                                "w-12 h-12 rounded-xl flex items-center justify-center transition-colors shadow-inner", 
-                                selectedSourceId === source.id ? "bg-discord-warning text-black" : "bg-black/50 text-gray-400 group-hover:text-white"
-                              )}>
-                                <Briefcase size={24} />
-                              </div>
-                              <div>
-                                <p className={clsx("font-black text-lg", selectedSourceId === source.id ? "text-discord-warning" : "text-white")}>{source.source}</p>
-                                <p className="text-xs text-gray-400 font-medium">{source.details} • {new Date(source.created_at).toLocaleDateString()}</p>
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <p className={clsx("text-xl font-black", selectedSourceId === source.id ? "text-discord-warning" : "text-gray-300")}>
-                                {source.amount.toLocaleString()} €
-                              </p>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+                      recipientSuggestions.map(u => (
+                        <button
+                          key={u.id}
+                          onClick={() => {
+                            setRecipient(u.username)
+                            setRecipientPickerOpen(false)
+                          }}
+                          className={clsx('flex min-h-[44px] w-full items-center gap-3 px-3 py-2 text-left text-[14px] hover:bg-lv-card-hover', recipient === u.username && 'text-lv-accent')}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={u.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'} alt="" className="h-8 w-8 rounded-full object-cover" />
+                          <span className="truncate font-semibold text-lv-text">{u.username}</span>
+                        </button>
+                      ))
                     )}
                   </div>
-
-                  {selectedSourceId && (
-                    <div className="space-y-4 animate-slideUp bg-discord-warning/5 p-6 rounded-[2rem] border border-discord-warning/20">
-                      <div>
-                        <label className="text-xs font-black text-discord-warning uppercase tracking-widest mb-2 block flex items-center gap-2">
-                          <AlertCircle className="w-4 h-4" />
-                          {t('bank_page.justification')}
-                        </label>
-                        <textarea
-                          placeholder={t('bank_page.justification_placeholder')}
-                          className="w-full min-h-[120px] bg-black/40 border border-discord-warning/30 rounded-2xl p-4 text-white focus:outline-none focus:border-discord-warning focus:ring-1 focus:ring-discord-warning transition-all resize-none font-medium"
-                          value={decReason}
-                          onChange={(e) => setDecReason(e.target.value)}
-                        />
-                      </div>
-
-                      {message && (
-                        <div className={clsx(
-                          "p-4 rounded-xl text-sm font-bold flex items-center gap-3 animate-fadeIn",
-                          message.type === 'success' ? "bg-discord-success/20 text-discord-success" : "bg-discord-error/20 text-discord-error"
-                        )}>
-                          {message.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-                          {message.text}
-                        </div>
-                      )}
-
-                      <button
-                        onClick={handleDeclare}
-                        disabled={loading}
-                        className="w-full py-4 rounded-xl font-black text-lg uppercase tracking-widest transition-all bg-discord-warning hover:bg-yellow-500 text-black shadow-[0_0_20px_rgba(254,231,92,0.3)] hover:shadow-[0_0_30px_rgba(254,231,92,0.5)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                      >
-                        {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : t('bank_page.submit_case')}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
-
-              <div className="glass-card">
-                <h3 className="text-xl font-black text-white mb-6 flex items-center gap-3">
-                  <Clock className="w-6 h-6 text-discord-blurple" />
-                  {t('bank_page.recent_requests')}
-                </h3>
-                
-                <div className="space-y-3">
-                  {declarations.length > 0 ? (
-                    declarations.map((dec) => (
-                      <div key={dec.id} className="group relative bg-black/20 hover:bg-black/40 border border-white/5 hover:border-white/10 p-5 rounded-[1.5rem] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all">
-                        <div className="flex items-center gap-4">
-                          <div className={clsx(
-                            "w-12 h-12 rounded-xl flex items-center justify-center shadow-inner flex-shrink-0",
-                            dec.status === 'accepted' ? "bg-discord-success text-white" : 
-                            dec.status === 'refused' ? "bg-discord-error text-white" : 
-                            "bg-discord-warning text-black"
-                          )}>
-                            {dec.status === 'accepted' ? <CheckCircle2 className="w-6 h-6" /> : 
-                             dec.status === 'refused' ? <AlertCircle className="w-6 h-6" /> : 
-                             <Clock className="w-6 h-6" />}
-                          </div>
-                          <div>
-                            <p className="text-white font-bold text-lg">{dec.reason}</p>
-                            <p className="text-xs font-medium text-discord-muted">
-                              {dec.source} • {new Date(dec.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center md:flex-col md:items-end justify-between w-full md:w-auto gap-2">
-                          <p className="text-2xl font-black text-white">{dec.amount.toLocaleString()} €</p>
-                          <span className={clsx(
-                            "px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest",
-                            dec.status === 'accepted' ? "bg-discord-success/20 text-discord-success" : 
-                            dec.status === 'refused' ? "bg-discord-error/20 text-discord-error" : 
-                            "bg-discord-warning/20 text-discord-warning"
-                          )}>
-                            {dec.status === 'accepted' ? t('bank_page.validated') : 
-                             dec.status === 'refused' ? (dec.has_penalty ? 'Refusé (Amende)' : t('bank_page.refused')) : 
-                             t('bank_page.pending_status')}
-                          </span>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="py-12 text-center border border-white/5 border-dashed rounded-[2rem] bg-white/3">
-                      <p className="text-discord-muted font-bold text-sm">{t('bank_page.no_declarations')}</p>
-                    </div>
-                  )}
+              <div>
+                <label htmlFor="bank-amount" className="mb-2 block text-[13px] font-semibold text-lv-text-2">{t('bank_page.amount')}</label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lv-muted">€</span>
+                  <input
+                    id="bank-amount"
+                    type="number"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    className="glass-input !pl-10 min-h-[44px]"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
                 </div>
               </div>
             </div>
-          )}
-        </div>
+            <button onClick={handleTransfer} disabled={loading} className="btn btn-primary mt-5 w-full text-[15px]">
+              {loading ? t('bank_page.processing') : t('bank_page.confirm_transfer')}
+            </button>
+          </Card>
+        )}
+
+        {activeTab === 'history' && (
+          <Card index={2}>
+            <h2 className="mb-4 text-[18px] font-bold text-lv-text">{t('bank_page.tx_history')}</h2>
+            {transactions.length > 0 ? (
+              <ul className="divide-y divide-[var(--lv-line)]">
+                {transactions.map((tx) => {
+                  const isPending = tx.description?.startsWith('PENDING:')
+                  const displayDesc = (isPending ? tx.description.replace('PENDING: ', '') : tx.description)?.replace(/\*\*/g, '')
+                  const isOutgoing = tx.from_user_id === profile?.id || tx.amount < 0
+                  const label = displayDesc || tx.type
+                  return (
+                    <li key={tx.id} className="flex items-center gap-3 py-3">
+                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-lv-card-hover text-[15px] font-bold text-lv-text-2">
+                        {(label || '?').trim().charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-[14px] font-semibold text-lv-text">{label}</p>
+                          {isPending && (
+                            <span className="flex-shrink-0 rounded-md bg-[rgba(254,231,92,.12)] px-1.5 py-0.5 text-[11px] font-semibold text-[#FEE75C]">
+                              {t('bank_page.pending')}
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[12px] text-lv-muted">
+                          {new Date(tx.created_at || tx.created).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {tx.type}
+                        </p>
+                      </div>
+                      <Amount
+                        value={isOutgoing ? -Math.abs(tx.amount) : Math.abs(tx.amount)}
+                        sign
+                        className={clsx('flex-shrink-0 text-[15px] font-bold', isOutgoing ? 'text-lv-text' : 'text-lv-positive')}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <EmptyState icon="clock" text={t('bank_page.no_tx')} />
+            )}
+          </Card>
+        )}
+
+        {activeTab === 'daily' && (
+          <Card index={2}>
+            <h2 className="mb-4 text-[18px] font-bold text-lv-text">{t('bank_page.rewards_title')}</h2>
+            <ul className="space-y-3">
+              {pendingBonuses.map((bonus) => (
+                <li key={bonus.id} className="flex flex-wrap items-center gap-4 rounded-[18px] bg-lv-card-hover p-4">
+                  <Papicon name="crown" size={22} className="text-lv-accent" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-lv-text [overflow-wrap:anywhere]">{bonus.reason}</p>
+                    <p className="text-[12px] text-lv-muted">{t('bank_page.exceptional_reward')}</p>
+                  </div>
+                  <p className="text-[18px] font-extrabold text-lv-positive">{formatEuros(Math.abs(bonus.amount), { sign: true })}</p>
+                  <button onClick={() => handleClaimBonus(bonus.id)} disabled={loading} className="btn btn-primary">
+                    {loading ? '…' : t('bank_page.claim')}
+                  </button>
+                </li>
+              ))}
+              <li className="flex flex-wrap items-center gap-4 rounded-[18px] bg-lv-card-hover p-4">
+                <Papicon name="sparkles" size={22} className="text-lv-accent" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-lv-text">{t('bank_page.daily_reward')}</p>
+                  <p className="text-[12px] text-lv-muted">
+                    {dailyReady ? t('bank_page.ready_to_claim') : t('bank_page.next_in').replace('{time}', getTimeUntilDaily())}
+                  </p>
+                </div>
+                <p className="text-[18px] font-extrabold text-lv-text">{formatEuros(50, { sign: true })}</p>
+                <button
+                  onClick={handleClaimDaily}
+                  disabled={!dailyReady || loading}
+                  className={clsx('btn', dailyReady ? 'btn-primary' : 'btn-ghost opacity-50')}
+                >
+                  {dailyReady ? t('bank_page.claim') : t('bank_page.wait')}
+                </button>
+              </li>
+            </ul>
+            {pendingBonuses.length === 0 && !dailyReady && (
+              <p className="mt-4 text-[14px] text-lv-muted">{t('bank_page.no_more_rewards')} {t('bank_page.come_back')}</p>
+            )}
+          </Card>
+        )}
+
+        {activeTab === 'declarations' && (
+          <div className="space-y-4">
+            <Card index={2}>
+              <h2 className="text-[18px] font-bold text-lv-text">{t('bank_page.laundering_title')}</h2>
+              <p className="mt-1 text-[14px] text-lv-muted">{t('bank_page.laundering_desc')}</p>
+
+              <p className="mb-3 mt-5 text-[11px] font-semibold uppercase tracking-[.08em] text-lv-muted">{t('bank_page.dirty_sources')}</p>
+              {dirtySources.length === 0 ? (
+                <EmptyState icon="check" text={`${t('bank_page.no_dirty')} Vos finances sont en règle.`} />
+              ) : (
+                <div className="grid max-h-[300px] gap-2 overflow-y-auto pr-1 custom-scrollbar">
+                  {dirtySources.map((source: any) => {
+                    const selected = selectedSourceId === source.id
+                    return (
+                      <button
+                        key={source.id}
+                        onClick={() => {
+                          setSelectedSourceId(source.id)
+                          if (!decReason) setDecReason(`Blanchiment : ${source.source} (${source.amount}€)`)
+                        }}
+                        aria-pressed={selected}
+                        className={clsx(
+                          'lv-press flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[16px] p-4 text-left',
+                          selected ? 'bg-[var(--lv-active)] ring-1 ring-[var(--lv-accent)]' : 'bg-lv-card-hover hover:bg-[var(--lv-active)]'
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-lv-text">{source.source}</p>
+                          <p className="truncate text-[12px] text-lv-muted">{source.details} · {new Date(source.created_at).toLocaleDateString('fr-FR')}</p>
+                        </div>
+                        <p className="flex-shrink-0 font-bold text-lv-text">{formatEuros(Number(source.amount))}</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {selectedSourceId && (
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <label htmlFor="bank-justif" className="mb-2 block text-[13px] font-semibold text-lv-text-2">{t('bank_page.justification')}</label>
+                    <textarea
+                      id="bank-justif"
+                      placeholder={t('bank_page.justification_placeholder')}
+                      className="glass-input min-h-[120px] resize-none"
+                      value={decReason}
+                      onChange={(e) => setDecReason(e.target.value)}
+                    />
+                  </div>
+                  <button onClick={handleDeclare} disabled={loading} className="btn btn-primary w-full text-[15px]">
+                    {loading ? t('bank_page.processing') : t('bank_page.submit_case')}
+                  </button>
+                </div>
+              )}
+            </Card>
+
+            <Card index={3}>
+              <h2 className="mb-4 text-[18px] font-bold text-lv-text">{t('bank_page.recent_requests')}</h2>
+              {declarations.length > 0 ? (
+                <ul className="divide-y divide-[var(--lv-line)]">
+                  {declarations.map((dec) => (
+                    <li key={dec.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-lv-text [overflow-wrap:anywhere]">{dec.reason}</p>
+                        <p className="text-[12px] text-lv-muted">
+                          {dec.source} · {new Date(dec.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <p className="font-bold text-lv-text">{formatEuros(Number(dec.amount))}</p>
+                        <span className={clsx('rounded-lg px-2.5 py-1 text-[12px] font-semibold', statusTone(dec.status))}>
+                          {dec.status === 'accepted' ? t('bank_page.validated') :
+                           dec.status === 'refused' ? (dec.has_penalty ? 'Refusé (Amende)' : t('bank_page.refused')) :
+                           t('bank_page.pending_status')}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState icon="newspaper" text={t('bank_page.no_declarations')} />
+              )}
+            </Card>
+          </div>
+        )}
       </div>
     </div>
   )
