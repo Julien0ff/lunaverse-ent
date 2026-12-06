@@ -1,4 +1,5 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
+import { MoneyError, debit } from '@/lib/money'
 import { NextRequest, NextResponse } from 'next/server'
 
 // CRON API to deduct taxes and bills
@@ -34,8 +35,6 @@ export async function GET(request: NextRequest) {
     let totalCollected = 0
     let processedUsers = 0
 
-    const transactions = []
-
     for (const profile of profiles) {
       if (profile.balance <= 0) continue
 
@@ -51,29 +50,16 @@ export async function GET(request: NextRequest) {
       toPay += taxes
 
       if (toPay > 0) {
-        totalCollected += toPay
-        processedUsers++
-
-        // Update balance
-        await supabase
-          .from('profiles')
-          .update({ balance: profile.balance - toPay })
-          .eq('id', profile.id)
-
-        // Log transaction
-        transactions.push({
-          from_user_id: profile.id,
-          to_user_id: null,
-          amount: -toPay,
-          type: 'tax',
-          description: `Prélèvement Hebdomadaire (Loyer, Factures, Impôts)`
-        })
+        try {
+          await debit(profile.id, toPay, 'tax', 'Prélèvement Hebdomadaire (Loyer, Factures, Impôts)')
+          totalCollected += toPay
+          processedUsers++
+        } catch (e) {
+          // Balance changed since it was read: skip this citizen this week.
+          if (e instanceof MoneyError && e.code === 'INSUFFICIENT_FUNDS') continue
+          throw e
+        }
       }
-    }
-
-    // Insert all transactions
-    if (transactions.length > 0) {
-      await supabase.from('transactions').insert(transactions)
     }
 
     return NextResponse.json({ 

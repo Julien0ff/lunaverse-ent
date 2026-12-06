@@ -1,4 +1,5 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
+import { MoneyError, debit } from '@/lib/money'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { requireAdmin } from '@/lib/auth-server'
 import { NextRequest, NextResponse } from 'next/server'
@@ -72,9 +73,15 @@ export async function POST(request: NextRequest) {
       try {
         const amt = Number(amount)
         if (auto_deduct) {
-          // Immediately update user's balance
-          const newBalance = Math.max(0, (targetUser.balance || 0) - amt)
-          await admin.from('profiles').update({ balance: newBalance }).eq('id', targetUser.id)
+          // Take what is available, never below zero (previous behaviour).
+          const toTake = Math.min(amt, Math.max(0, Number(targetUser.balance || 0)))
+          if (toTake > 0) {
+            try {
+              await debit(targetUser.id, toTake, 'tax', `Prélèvement : ${reason}`)
+            } catch (e) {
+              if (!(e instanceof MoneyError && e.code === 'INSUFFICIENT_FUNDS')) throw e
+            }
+          }
         }
 
         const { error: taxError } = await admin.from('taxes').insert([{

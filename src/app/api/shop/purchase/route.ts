@@ -1,5 +1,6 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextRequest, NextResponse } from 'next/server'
+import { debit, moneyErrorResponse } from '@/lib/money'
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,25 +20,17 @@ export async function POST(request: NextRequest) {
     const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
     if (!profile) return NextResponse.json({ error: 'Profil introuvable' }, { status: 404 })
 
-    const totalCost = item.price * quantity
-    if (profile.balance < totalCost) return NextResponse.json({ error: 'Solde insuffisant' }, { status: 400 })
+    const qty = Number(quantity)
+    if (!Number.isInteger(qty) || qty < 1 || qty > 99)
+      return NextResponse.json({ error: 'Quantité invalide' }, { status: 400 })
 
-    // Apply balance update
-    await supabase.from('profiles').update({
-      balance: profile.balance - totalCost
-    }).eq('id', profile.id)
+    const totalCost = Number(item.price) * qty
+    // Atomic: refused if the balance is too low.
+    await debit(profile.id, totalCost, 'shop', `Achat: ${item.name} x${qty}`, { meta: { item_id: item.id, quantity: qty } })
 
     try {
       await supabase.from('purchases').insert([{
-        user_id: profile.id, item_id: item.id, quantity, total_price: totalCost
-      }])
-    } catch { }
-
-    try {
-      await supabase.from('transactions').insert([{
-        from_user_id: profile.id, to_user_id: null,
-        amount: -totalCost, type: 'purchase',
-        description: `Achat: ${item.name} x${quantity}`
+        user_id: profile.id, item_id: item.id, quantity: qty, total_price: totalCost
       }])
     } catch { }
 
@@ -46,6 +39,8 @@ export async function POST(request: NextRequest) {
       message: `Achat de ${item.name} réussi !`
     })
   } catch (error: any) {
+    const moneyRes = moneyErrorResponse(error)
+    if (moneyRes) return moneyRes
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

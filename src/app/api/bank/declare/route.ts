@@ -1,5 +1,6 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextRequest, NextResponse } from 'next/server'
+import { credit, debit, moneyErrorResponse, parseAmount } from '@/lib/money'
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,36 +38,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Paramètres manquants ou invalides' }, { status: 400 })
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('dirty_balance')
-      .eq('id', user.id)
-      .single()
+    const amount = parseAmount(finalAmount)
 
-    if (!profile) return NextResponse.json({ error: 'Profil introuvable' }, { status: 404 })
-    if (profile.dirty_balance < finalAmount) return NextResponse.json({ error: 'Solde d\'argent sale insuffisant' }, { status: 400 })
+    // Take the money out of the dirty balance first (atomic, refuses if short).
+    await debit(user.id, amount, 'declaration', `Déclaration : ${finalSource}`, { wallet: 'dirty' })
 
-    // Create declaration entry
+    // Create declaration entry; on failure give the dirty money back.
     const { error: decError } = await supabase.from('declarations').insert([{
       user_id: user.id,
-      amount: finalAmount,
+      amount,
       source: finalSource,
       reason,
       status: 'pending'
     }])
 
-    if (decError) throw decError
-
-    // Deduct from dirty balance (but don't add to main balance yet)
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({ dirty_balance: profile.dirty_balance - finalAmount })
-      .eq('id', user.id)
-
-    if (updateError) throw updateError
+    if (decError) {
+      await credit(user.id, amount, 'declaration', 'Annulation de déclaration', { wallet: 'dirty' })
+      throw decError
+    }
 
     return NextResponse.json({ success: true, message: 'Déclaration envoyée aux administrateurs' })
   } catch (error: any) {
+    const moneyRes = moneyErrorResponse(error)
+    if (moneyRes) return moneyRes
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

@@ -1,5 +1,6 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
+import { debit, moneyErrorResponse } from '@/lib/money'
 
 export async function POST(req: Request) {
   try {
@@ -30,19 +31,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
 
-    if (profile.balance < price) {
-      return NextResponse.json({ error: `Fonds insuffisants. Il vous manque ${(price - profile.balance).toFixed(2)} €` }, { status: 400 })
-    }
-
     // Determine new date
     const endDate = new Date()
     endDate.setDate(endDate.getDate() + durationDays)
 
-    // Run transaction safely
+    // Pay first (atomic, refuses if short), then activate the pass.
+    await debit(user.id, price, 'canteen', `Achat Pass Cantine (${type === 'weekly' ? 'Hebdomadaire' : 'Mensuel'})`)
+
     const { error: updateError } = await supabase
       .from('profiles')
       .update({
-        balance: profile.balance - price,
         canteen_subscription: type,
         canteen_subscription_end: endDate.toISOString()
       })
@@ -50,16 +48,10 @@ export async function POST(req: Request) {
 
     if (updateError) throw updateError
 
-    // Add explicit transaction record
-    await supabase.from('transactions').insert({
-      user_id: user.id,
-      amount: -price,
-      description: `Achat Pass Cantine (${type === 'weekly' ? 'Hebdomadaire' : 'Mensuel'})`,
-      type: 'purchase'
-    })
-
     return NextResponse.json({ success: true })
   } catch (error: any) {
+    const moneyRes = moneyErrorResponse(error)
+    if (moneyRes) return moneyRes
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

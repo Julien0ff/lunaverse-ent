@@ -1,6 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextRequest, NextResponse } from 'next/server'
 import { sendDiscordDM } from '@/lib/discord-api'
+import { claimDaily, moneyErrorResponse, parseAmount, paySalary, transfer } from '@/lib/money'
 
 export async function GET() {
   try {
@@ -66,9 +67,7 @@ export async function POST(request: NextRequest) {
       if (!recipient || !amount)
         return NextResponse.json({ error: 'Destinataire et montant requis' }, { status: 400 })
 
-      const transferAmount = Math.round(parseFloat(amount) * 100) / 100
-      if (isNaN(transferAmount) || transferAmount <= 0)
-        return NextResponse.json({ error: 'Montant invalide' }, { status: 400 })
+      const transferAmount = parseAmount(amount)
 
       const { data: recipientData } = await supabase
         .from('profiles').select('*')
@@ -77,28 +76,16 @@ export async function POST(request: NextRequest) {
 
       if (!recipientData) return NextResponse.json({ error: 'Destinataire introuvable' }, { status: 404 })
       if (profile.id === recipientData.id) return NextResponse.json({ error: 'Impossible de vous transférer à vous-même' }, { status: 400 })
-      if (profile.balance < transferAmount) return NextResponse.json({ error: 'Solde insuffisant' }, { status: 400 })
 
-      const newSenderBalance = Math.round((profile.balance - transferAmount) * 100) / 100
-      
-      // Deduct immediately from sender
-      await supabase.from('profiles').update({ balance: newSenderBalance }).eq('id', profile.id)
-      
-      // Insert with PENDING status in description
-      await supabase.from('transactions').insert([{
-        from_user_id: profile.id, to_user_id: recipientData.id,
-        amount: transferAmount, type: 'transfer',
-        description: `PENDING: Virement de ${profile.username}`
-      }])
+      await transfer(profile.id, recipientData.id, transferAmount, `Virement de ${profile.username}`)
 
-      return NextResponse.json({ success: true, message: 'Virement en cours de traitement (Prévu sous 1 min)...' })
+      return NextResponse.json({ success: true, message: 'Virement effectué !' })
     }
 
     // ── DAILY ─────────────────────────────────────────────────
     if (action === 'daily') {
       const lastDaily = profile.last_daily ? new Date(profile.last_daily) : null
-      const now = new Date()
-      const hoursSince = lastDaily ? (now.getTime() - lastDaily.getTime()) / 3600000 : 24
+      const hoursSince = lastDaily ? (Date.now() - lastDaily.getTime()) / 3600000 : 24
 
       if (hoursSince < 24) {
         const hoursLeft = Math.ceil(24 - hoursSince)
@@ -106,16 +93,8 @@ export async function POST(request: NextRequest) {
       }
 
       const dailyAmount = 50
-      await supabase.from('profiles').update({
-        balance: profile.balance + dailyAmount,
-        last_daily: now.toISOString()
-      }).eq('id', profile.id)
-
-      await supabase.from('transactions').insert([{
-        from_user_id: null, to_user_id: profile.id,
-        amount: dailyAmount, type: 'daily',
-        description: 'Récompense quotidienne'
-      }])
+      // Atomic: only one of several parallel requests can claim.
+      await claimDaily(profile.id, dailyAmount)
 
       // Notify via Discord DM
       try {
@@ -149,13 +128,8 @@ export async function POST(request: NextRequest) {
       }
 
       if (totalSalary > 0) {
-        await supabase.from('profiles').update({
-          balance: profile.balance + totalSalary, last_salary: now.toISOString()
-        }).eq('id', profile.id)
-        await supabase.from('transactions').insert([{
-          from_user_id: null, to_user_id: profile.id,
-          amount: totalSalary, type: 'salary', description: 'Salaire hebdomadaire'
-        }])
+        // Atomic: refused if a salary was already paid in the last 7 days.
+        await paySalary(profile.id, totalSalary, new Date(now.getTime() - 7 * 86400000))
 
         // Notify via Discord DM
         try {
@@ -175,6 +149,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: 'Action invalide' }, { status: 400 })
   } catch (error: any) {
+    const moneyRes = moneyErrorResponse(error)
+    if (moneyRes) return moneyRes
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

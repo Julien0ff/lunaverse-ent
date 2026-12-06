@@ -1,6 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { debit, moneyErrorResponse } from '@/lib/money'
 import { createHouseDiscordRoom } from '@/lib/discord-api'
 
 const ROOM_PRICE = 500
@@ -35,9 +36,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Fonds insuffisants (500 € requis)' }, { status: 400 })
     }
 
-    // Deduct money
-    const newBalance = profile.balance - ROOM_PRICE
-    await admin.from('profiles').update({ balance: newBalance }).eq('id', user.id)
+    // Deduct money (atomic, refuses if short)
+    await debit(user.id, ROOM_PRICE, 'house', `Nouvelle pièce : ${name}`)
 
     // Create Discord Channel
     let discord_channel_id = null
@@ -57,6 +57,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true })
   } catch (err: any) {
+    const moneyRes = moneyErrorResponse(err)
+    if (moneyRes) return moneyRes
     console.error('Error creating room:', err)
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

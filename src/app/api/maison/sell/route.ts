@@ -1,6 +1,6 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
-import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { credit, moneyErrorResponse } from '@/lib/money'
 import { deleteDiscordChannel } from '@/lib/discord-api'
 
 const PRICES = {
@@ -22,37 +22,35 @@ export async function DELETE(req: Request) {
       return NextResponse.json({ error: 'Vous ne possédez aucune maison.' }, { status: 400 })
     }
 
-    const price = PRICES[house.type as keyof typeof PRICES] || 0
+    // Column is house_type (see maison/buy); `type` kept as a fallback for old rows.
+    const houseType = house.house_type ?? house.type
+    const price = PRICES[houseType as keyof typeof PRICES] || 0
     const refund = Math.floor(price * 0.5) // 50% refund
 
-    // Refund balance
-    const admin = createSupabaseAdmin()
+    // Rooms are needed for Discord cleanup after the house row is gone.
+    const { data: rooms } = await supabase.from('house_rooms').select('discord_channel_id').eq('house_id', house.id)
 
-    const { data: profile } = await admin.from('profiles').select('balance').eq('id', user.id).single()
-    const currentBalance = profile?.balance || 0
-    const newBalance = currentBalance + refund
+    // Delete the house first: only the request that actually deletes it gets the refund.
+    const { data: deleted, error: houseError } = await supabase.from('houses').delete().eq('id', house.id).select('id')
+    if (houseError) throw houseError
+    if (!deleted || deleted.length === 0) {
+      return NextResponse.json({ error: 'Vous ne possédez aucune maison.' }, { status: 400 })
+    }
 
-    await admin.from('profiles').update({ balance: newBalance }).eq('id', user.id)
+    if (refund > 0) await credit(user.id, refund, 'house', `Vente logement : ${houseType}`)
 
-    // Delete Discord Category
+    // Delete Discord channels, then the category
     if (house.discord_category_id) {
-      // Deleting category does not auto-delete child channels in API unless specified, but for simplicity we'll try to delete the category
-      // Best practice is to delete the channels first
-      const { data: rooms } = await supabase.from('house_rooms').select('discord_channel_id').eq('house_id', house.id)
-      if (rooms) {
-        for (const r of rooms) {
-          if (r.discord_channel_id) await deleteDiscordChannel(r.discord_channel_id)
-        }
+      for (const r of rooms || []) {
+        if (r.discord_channel_id) await deleteDiscordChannel(r.discord_channel_id)
       }
       await deleteDiscordChannel(house.discord_category_id)
     }
 
-    // Delete House (Cascades to rooms, items, members)
-    const { error: houseError } = await supabase.from('houses').delete().eq('id', house.id)
-    if (houseError) throw houseError
-
     return NextResponse.json({ success: true, refund })
   } catch (err: any) {
+    const moneyRes = moneyErrorResponse(err)
+    if (moneyRes) return moneyRes
     console.error('Error selling house:', err)
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

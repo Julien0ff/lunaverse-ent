@@ -1,4 +1,5 @@
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
+import { MoneyError, paySalary } from '@/lib/money'
 import { NextRequest, NextResponse } from 'next/server'
 
 /**
@@ -57,18 +58,17 @@ export async function POST(request: NextRequest) {
                 continue
             }
 
-            await admin
-                .from('profiles')
-                .update({ balance: Number(profile.balance) + total, last_salary: now.toISOString() })
-                .eq('id', profile.id)
-
-            await admin.from('transactions').insert([{
-                from_user_id: null, to_user_id: profile.id,
-                amount: total, type: 'salary',
-                description: `Salaire hebdomadaire (${roleNames.join(', ')})`
-            }])
-
-            results.push({ username: profile.username, amount: total, status: 'paid' })
+            try {
+                // Atomic: a second run in the same period is refused (ALREADY_CLAIMED).
+                await paySalary(profile.id, total, sixDaysAgo)
+                results.push({ username: profile.username, amount: total, status: 'paid' })
+            } catch (e) {
+                if (e instanceof MoneyError && e.code === 'ALREADY_CLAIMED') {
+                    results.push({ username: profile.username, amount: 0, status: 'skipped (already paid)' })
+                    continue
+                }
+                throw e
+            }
         }
 
         const paid = results.filter(r => r.status === 'paid').length

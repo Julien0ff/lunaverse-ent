@@ -1,6 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { debit, moneyErrorResponse } from '@/lib/money'
 
 const ITEM_PRICE = 100
 
@@ -27,9 +28,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Fonds insuffisants (100 € requis)' }, { status: 400 })
     }
 
-    // Deduct money
-    const newBalance = profile.balance - ITEM_PRICE
-    await admin.from('profiles').update({ balance: newBalance }).eq('id', user.id)
+    // Deduct money (atomic, refuses if short)
+    await debit(user.id, ITEM_PRICE, 'house', 'Équipement maison')
 
     // Save Item
     const { error: insertError } = await supabase.from('house_items').insert({
@@ -41,6 +41,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true })
   } catch (err: any) {
+    const moneyRes = moneyErrorResponse(err)
+    if (moneyRes) return moneyRes
     console.error('Error buying house item:', err)
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

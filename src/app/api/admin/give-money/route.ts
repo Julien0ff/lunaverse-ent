@@ -1,4 +1,5 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
+import { credit, moneyErrorResponse, parseAmount } from '@/lib/money'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { requireAdmin } from '@/lib/auth-server'
 import { NextRequest, NextResponse } from 'next/server'
@@ -24,11 +25,9 @@ export async function POST(request: NextRequest) {
 
         if (!target) return NextResponse.json({ error: 'Utilisateur introuvable' }, { status: 404 })
 
-        const amt = Math.abs(+amount)
+        const amt = parseAmount(Math.abs(+amount))
         if (auto_add) {
-            // Immediately add to user's balance
-            const newBalance = (target.balance || 0) + amt
-            await admin.from('profiles').update({ balance: newBalance }).eq('id', target.id)
+            await credit(target.id, amt, 'admin', reason || `Prime admin: ${amt}€`)
         }
 
         // Record as a claimable reward or directly paid if auto_add
@@ -56,6 +55,8 @@ export async function POST(request: NextRequest) {
               : `Prime de ${amount}€ enregistrée pour ${target.username} (En attente de récupération)` 
         })
     } catch (err: any) {
+        const moneyRes = moneyErrorResponse(err)
+        if (moneyRes) return moneyRes
         return NextResponse.json({ error: err.message }, { status: 500 })
     }
 }

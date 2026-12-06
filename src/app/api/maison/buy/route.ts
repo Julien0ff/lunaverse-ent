@@ -1,6 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { credit, debit, moneyErrorResponse } from '@/lib/money'
 import { createHouseDiscordChannels } from '@/lib/discord-api'
 
 const PRICES = {
@@ -34,14 +35,8 @@ export async function POST(req: Request) {
     const { data: profile, error: profileError } = await admin.from('profiles').select('balance, discord_id, username, nickname_rp').eq('id', user.id).single()
     if (!profile) return NextResponse.json({ error: 'Profile not found: ' + (profileError?.message || 'No profile data') }, { status: 404 })
 
-    if ((profile.balance || 0) < price) {
-      return NextResponse.json({ error: 'Fonds insuffisants' }, { status: 400 })
-    }
-
-    // 1. Deduct money
-    const newBalance = (profile.balance || 0) - price
-    const { error: walletError } = await admin.from('profiles').update({ balance: newBalance }).eq('id', user.id)
-    if (walletError) throw walletError
+    // 1. Deduct money (atomic, refuses if short)
+    await debit(user.id, price, 'house', `Achat logement : ${type}`)
 
     // 2. Create Discord Channels
     const ownerPseudo = profile.nickname_rp || profile.username
@@ -63,7 +58,11 @@ export async function POST(req: Request) {
       discord_category_id: discordCatId
     }).select().single()
     
-    if (houseError) throw houseError
+    if (houseError) {
+      // The purchase failed after payment: give the money back.
+      await credit(user.id, price, 'house', `Remboursement achat logement : ${type}`)
+      throw houseError
+    }
 
     // 4. Save default rooms if created
     if (channels) {
@@ -75,6 +74,8 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true, house })
   } catch (err: any) {
+    const moneyRes = moneyErrorResponse(err)
+    if (moneyRes) return moneyRes
     console.error('Error buying house:', err)
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

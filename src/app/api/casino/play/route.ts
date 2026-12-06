@@ -1,5 +1,6 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { NextRequest, NextResponse } from 'next/server'
+import { MoneyError, credit, debit, moneyErrorResponse, parseAmount } from '@/lib/money'
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,9 +12,9 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { game_id, bet, game_type, guess } = body
+    const { game_id, game_type, guess } = body
 
-    if (!game_id || !bet || !game_type) {
+    if (!game_id || !body.bet || !game_type) {
       return NextResponse.json({ error: 'Paramètres manquants' }, { status: 400 })
     }
 
@@ -22,13 +23,16 @@ export async function POST(request: NextRequest) {
 
     if (!game) return NextResponse.json({ error: 'Jeu introuvable' }, { status: 404 })
 
+    const bet = parseAmount(body.bet)
     if (bet < game.min_bet || bet > game.max_bet) {
       return NextResponse.json({ error: `Mise entre ${game.min_bet}€ et ${game.max_bet}€` }, { status: 400 })
     }
 
     const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single()
     if (!profile) return NextResponse.json({ error: 'Profil introuvable' }, { status: 404 })
-    if (profile.balance < bet) return NextResponse.json({ error: 'Solde insuffisant' }, { status: 400 })
+
+    // Take the bet before drawing (atomic, refuses if short).
+    let mainBalance = await debit(profile.id, bet, 'casino', `${game.name} — mise`, { meta: { game_type } })
 
     let winAmount = 0
     let isWin = false
@@ -157,14 +161,14 @@ export async function POST(request: NextRequest) {
     let streakStatus = profile.casino_streak || 0
     let streakAccumulated = Number(profile.streak_accumulated_winnings || 0)
     let dirtyBalance = Number(profile.dirty_balance || 0)
-    let mainBalance = Number(profile.balance || 0)
 
     if (isWin) {
       streakStatus++
       const netWin = winAmount - bet
       streakAccumulated += netWin
-      dirtyBalance += winAmount
-      mainBalance -= bet
+      if (winAmount > 0) {
+        dirtyBalance = await credit(profile.id, winAmount, 'casino', `${game.name} — Gagné ${winAmount}€ (Argent Sale)`, { wallet: 'dirty', meta: { game_type } })
+      }
       
       // 1. Record as laundering source
       try {
@@ -192,18 +196,22 @@ export async function POST(request: NextRequest) {
         streakMsg = ` 🔥 SÉRIE DE ${streakStatus} D'AFFILÉE ! Gain accumulé : ${streakAccumulated.toFixed(0)}€`
       }
     } else {
-      mainBalance -= bet
       if (streakStatus >= 3) {
         streakMsg = ` 💀 SÉRIE BRISÉE ! Vous perdez les ${streakAccumulated.toFixed(0)}€ accumulés durant cette série.`
-        dirtyBalance = Math.max(0, dirtyBalance - streakAccumulated)
+        const toLose = Math.min(streakAccumulated, dirtyBalance)
+        if (toLose > 0) {
+          try {
+            dirtyBalance = await debit(profile.id, toLose, 'casino', `${game.name} — Série brisée`, { wallet: 'dirty' })
+          } catch (e) {
+            if (!(e instanceof MoneyError && e.code === 'INSUFFICIENT_FUNDS')) throw e
+          }
+        }
       }
       streakStatus = 0
       streakAccumulated = 0
     }
 
     const { error: updateError } = await supabase.from('profiles').update({
-      balance: mainBalance,
-      dirty_balance: dirtyBalance,
       casino_streak: streakStatus,
       streak_accumulated_winnings: streakAccumulated
     }).eq('id', profile.id)
@@ -217,15 +225,6 @@ export async function POST(request: NextRequest) {
       }])
     } catch { }
 
-    try {
-      await supabase.from('transactions').insert([{
-        from_user_id: profile.id,
-        to_user_id: null,
-        amount: -bet,
-        type: 'casino',
-        description: `${game.name} — ${isWin ? `Gagné ${winAmount}€ (Argent Sale)` : `Perdu ${bet}€`}`
-      }])
-    } catch { }
 
     const message = isWin
       ? `🎉 ${result} — Vous avez gagné ${winAmount}€ !${streakMsg}`
@@ -244,6 +243,8 @@ export async function POST(request: NextRequest) {
       rawResult
     })
   } catch (error: any) {
+    const moneyRes = moneyErrorResponse(error)
+    if (moneyRes) return moneyRes
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

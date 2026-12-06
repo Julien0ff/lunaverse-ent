@@ -1,4 +1,5 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
+import { credit, debit } from '@/lib/money'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { requireAdmin } from '@/lib/auth-server'
 import { NextRequest, NextResponse } from 'next/server'
@@ -48,58 +49,27 @@ export async function POST(request: NextRequest) {
     if (!declaration) return NextResponse.json({ error: 'Déclaration introuvable' }, { status: 404 })
     if (declaration.status !== 'pending') return NextResponse.json({ error: 'Déclaration déjà traitée' }, { status: 400 })
 
-    const { data: targetProfile } = await admin
-      .from('profiles')
-      .select('balance')
-      .eq('id', declaration.user_id)
-      .single()
-
-    if (!targetProfile) return NextResponse.json({ error: 'Utilisateur introuvable' }, { status: 404 })
+    // Claim the declaration atomically so it can only be processed once.
+    const { data: claimed } = await admin
+      .from('declarations')
+      .update({
+        status: action === 'accept' ? 'accepted' : 'refused',
+        has_penalty: action === 'refuse' && !!hasPenalty,
+        processed_at: new Date().toISOString()
+      })
+      .eq('id', declarationId)
+      .eq('status', 'pending')
+      .select('id')
+    if (!claimed || claimed.length === 0) return NextResponse.json({ error: 'Déclaration déjà traitée' }, { status: 400 })
 
     if (action === 'accept') {
-      const newBal = (Number(targetProfile.balance) || 0) + Number(declaration.amount)
-      
-      await admin.from('profiles').update({ balance: newBal }).eq('id', declaration.user_id)
-
-      await admin.from('declarations').update({
-        status: 'accepted',
-        processed_at: new Date().toISOString()
-      }).eq('id', declarationId)
-
-      // Log transaction
-      await admin.from('transactions').insert([{
-        from_user_id: null,
-        to_user_id: declaration.user_id,
-        amount: declaration.amount,
-        type: 'declaration',
-        description: `Blanchiment d'argent accepté : ${declaration.reason}`
-      }])
-
-    } else {
-      // Refuse: Money already deducted from dirty balance, so we just update status
-      let fineAmount = 0
-      if (hasPenalty) {
-        fineAmount = Math.max(50, Math.floor(declaration.amount * 0.2)) // 20% fine, min 50
-        const newBal = (Number(targetProfile.balance) || 0) - fineAmount
-        await admin.from('profiles').update({ balance: newBal }).eq('id', declaration.user_id)
-      }
-
-      await admin.from('declarations').update({
-        status: 'refused',
-        has_penalty: !!hasPenalty,
-        processed_at: new Date().toISOString()
-      }).eq('id', declarationId)
-
-      // Log transaction if penalty
-      if (hasPenalty) {
-         await admin.from('transactions').insert([{
-          from_user_id: declaration.user_id,
-          to_user_id: null,
-          amount: -fineAmount,
-          type: 'tax_penalty',
-          description: `Pénalité fiscale suite à déclaration refusée (${declaration.reason})`
-        }])
-      }
+      await credit(declaration.user_id, Number(declaration.amount), 'declaration',
+        `Blanchiment d'argent accepté : ${declaration.reason}`)
+    } else if (hasPenalty) {
+      // Refuse: money was already taken from the dirty balance; the fine may go negative.
+      const fineAmount = Math.max(50, Math.floor(declaration.amount * 0.2)) // 20% fine, min 50
+      await debit(declaration.user_id, fineAmount, 'tax',
+        `Pénalité fiscale suite à déclaration refusée (${declaration.reason})`, { allowNegative: true })
     }
 
     return NextResponse.json({ success: true })
