@@ -2,6 +2,12 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Switch } from '@/components/ui/Switch'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
@@ -62,131 +68,53 @@ export default function AdminPrimesPage() {
     }
   }
 
+  const matches = users.filter(u =>
+    (u.nickname_rp?.toLowerCase() || '').includes(username.toLowerCase()) ||
+    u.username.toLowerCase().includes(username.toLowerCase())
+  )
+
   return (
-    <div className="space-y-8 lv-rise max-w-4xl">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Gestion des Primes
-        </h1>
-        <p className="text-lv-muted mt-2">Envoyez de l'argent ou des primes aux utilisateurs du serveur.</p>
-      </div>
-
-      {feedback && (
-        <div className={clsx(
- "p-4 rounded-xl flex items-center gap-3 font-bold lv-rise",
- feedback.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent" : "bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
- )}>
-          {feedback.type === 'success' ? <Papicon name="check" size={20} /> : <Papicon name="alert-circle" size={20} />}
-          {feedback.text}
-        </div>
-      )}
-
-      <div className="glass-card">
-        <form onSubmit={handleSubmit} className="space-y-6">
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-2 relative">
-              <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Utilisateur (Prénom / Nom)</label>
-              <input
-                ref={inputRef}
-                type="text"
-                value={username}
-                onChange={e => {
-                  setUsername(e.target.value)
-                  setSelectedUserId('')
-                  setSearchFocused(true)
-                }}
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
-                placeholder="Ex: foxy123"
-                className="lv-input w-full mt-1"
-                required
-              />
+    <div className="max-w-2xl">
+      <PageHeader title="Primes" subtitle="Envoyer de l’argent ou une prime à un membre du serveur." />
+      {feedback && <Notice tone={feedback.type === 'success' ? 'positive' : 'negative'} className="mb-4">{feedback.text}</Notice>}
+      <Card index={0}>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+            <div className="relative">
+              <Field id="prime-user" label="Bénéficiaire">
+                <input id="prime-user" ref={inputRef} type="text" value={username} autoComplete="off"
+                  onChange={e => { setUsername(e.target.value); setSelectedUserId(''); setSearchFocused(true) }}
+                  onFocus={() => setSearchFocused(true)} onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
+                  placeholder="Pseudo ou nom RP" required className="lv-input" />
+              </Field>
               {searchFocused && username.length > 0 && (
-                <div className="absolute z-50 w-full mt-1 bg-[#2B2D31] border border-lv-line rounded-xl max-h-60 overflow-y-auto custom-scrollbar">
-                  {users.filter(u => 
-                    (u.nickname_rp?.toLowerCase() || '').includes(username.toLowerCase()) || 
-                    u.username.toLowerCase().includes(username.toLowerCase())
-                  ).slice(0, 10).map(u => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault() // Prevents input from losing focus before click fires
-                        setUsername(u.nickname_rp || u.username)
-                        setSelectedUserId(u.discord_id || u.id)
-                        setSearchFocused(false)
-                      }}
-                      className="w-full text-left px-4 py-3 hover:bg-[var(--lv-active)] text-lv-text flex flex-col transition-colors border-b border-lv-line last:border-0"
-                    >
-                      <span className="font-bold">{u.nickname_rp || u.username}</span>
-                      <span className="text-xs text-lv-muted">{u.username}</span>
+                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+                  {matches.slice(0, 10).map(u => (
+                    <button key={u.id} type="button"
+                      onMouseDown={e => { e.preventDefault(); setUsername(u.nickname_rp || u.username); setSelectedUserId(u.discord_id || u.id); setSearchFocused(false) }}
+                      className="flex min-h-[48px] w-full items-center gap-3 px-3 text-left hover:bg-lv-card-hover">
+                      <span className="truncate text-[14px] font-semibold text-lv-text">{u.nickname_rp || u.username}</span>
+                      <span className="ml-auto truncate text-[12px] text-lv-muted">{u.username}</span>
                     </button>
                   ))}
-                  {users.filter(u => 
-                    (u.nickname_rp?.toLowerCase() || '').includes(username.toLowerCase()) || 
-                    u.username.toLowerCase().includes(username.toLowerCase())
-                  ).length === 0 && (
-                    <div className="px-4 py-3 text-sm text-lv-muted text-center italic">
-                      Aucun citoyen trouvé
-                    </div>
-                  )}
+                  {matches.length === 0 && <p className="px-3 py-3 text-[14px] text-lv-muted">Aucun membre trouvé</p>}
                 </div>
               )}
             </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Montant (€)</label>
-              <input
-                type="number"
-                value={amount}
-                onChange={e => setAmount(e.target.value)}
-                placeholder="Ex: 500"
-                className="lv-input w-full mt-1"
-                min="1"
-                required
-              />
-            </div>
+            <Field id="prime-amount" label="Montant (€)">
+              <input id="prime-amount" type="number" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} placeholder="500" min="1" required className="lv-input tabular-nums" />
+            </Field>
           </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Motif (Optionnel)</label>
-            <input
-              type="text"
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              placeholder="Ex: Récompense événement"
-              className="lv-input w-full mt-1"
-            />
-          </div>
-
-          <label className="flex items-center gap-3 cursor-pointer py-2">
-            <input
-              type="checkbox"
-              checked={autoAdd}
-              onChange={e => setAutoAdd(e.target.checked)}
-              className="luna-checkbox"
-            />
-            <div>
-              <p className="font-bold text-lv-text text-sm">Ajout Direct</p>
-              <p className="text-xs text-lv-muted">Si coché, l'argent est immédiatement ajouté au solde. Sinon, l'utilisateur devra le réclamer via l'ENT.</p>
-            </div>
-          </label>
-
-          <button
-            type="submit"
-            disabled={loading || !username || !amount}
-            className="btn btn-primary w-full py-4 text-lg"
-          >
-            {loading ? <Spinner className="mx-auto" /> : (
-              <>
-                <Papicon name="arrow-right-up" size={20} />
-                Envoyer la Prime
-              </>
-            )}
+          <Field id="prime-reason" label="Motif (facultatif)">
+            <input id="prime-reason" type="text" value={reason} onChange={e => setReason(e.target.value)} placeholder="ex. récompense d’événement" className="lv-input" />
+          </Field>
+          <Switch checked={autoAdd} onChange={setAutoAdd} label="Ajout direct"
+            description="Activé : l’argent arrive tout de suite sur le solde. Désactivé : le membre doit la réclamer sur l’ENT." />
+          <button type="submit" disabled={loading || !username || !amount} className="btn btn-primary w-full disabled:opacity-50">
+            {loading ? <Spinner /> : 'Envoyer la prime'}
           </button>
         </form>
-      </div>
+      </Card>
     </div>
   )
 }

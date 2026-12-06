@@ -2,6 +2,15 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Switch } from '@/components/ui/Switch'
+import { Badge } from '@/components/ui/Badge'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
+import { formatEuros } from '@/lib/format'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
@@ -67,169 +76,102 @@ export default function AdminFinancesPage() {
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
 
+  const shown = taxes.filter(t => Number(t.amount) > 0)
+  const found = users.filter(u => !taxUserSearch || u.username.toLowerCase().includes(taxUserSearch.toLowerCase()) || u.discord_id.includes(taxUserSearch))
+
   return (
-    <div className="space-y-6 lv-rise">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Finances & Impôts</h1>
-        <p className="text-lv-muted">Gérez les prélèvements et taxes des joueurs.</p>
-      </div>
-
-      {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
-          <Papicon name="alert-circle" size={20} /> {msg.text}
-        </div>
-      )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lv-rise">
-          {/* Create Tax */}
-          <div className="glass-card">
-            <h3 className="text-lg font-bold text-lv-text mb-4 flex items-center gap-2">
-              <Papicon name="plus" size={20} className="text-lv-negative" /> Saisir un impôt / Redressement
-            </h3>
-            <div className="space-y-3">
-
-              {/* ── Multi-user selector ── */}
-              <div className="relative" data-tax-picker>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] mb-2 block">Utilisateurs cibles</label>
-
-                {/* Selected tags */}
-                {taxSelectedIds.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {taxSelectedIds.map(id => {
-                      const u = users.find(u => u.id === id)
-                      return (
-                        <span key={id} className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent font-bold">
-                          {u?.username ?? id}
-                          <button
-                            onClick={() => setTaxSelectedIds(prev => prev.filter(x => x !== id))}
-                            className="ml-0.5 hover:text-lv-text transition-colors"
-                          ><Papicon name="cross" size={12} /></button>
-                        </span>
-                      )
-                    })}
-                    <button
-                      onClick={() => setTaxSelectedIds([])}
-                      className="text-xs px-2 py-1 rounded-lg bg-[var(--lv-active)] text-lv-muted hover:text-lv-text transition-colors"
-                    >Tout effacer</button>
-                  </div>
-                )}
-
-                {/* Search input */}
-                <div className="relative">
-                  <Papicon name="search" size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-lv-muted pointer-events-none" />
-                  <input
-                    type="text"
-                    placeholder="Rechercher un utilisateur…"
-                    className="lv-input pl-9 text-sm"
-                    value={taxUserSearch}
-                    onChange={e => { setTaxUserSearch(e.target.value); setTaxPickerOpen(true) }}
-                    onFocus={() => setTaxPickerOpen(true)}
-                  />
+    <div>
+      <PageHeader title="Finances et impôts" subtitle="Prélèvements et taxes des joueurs." />
+      {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'} className="mb-4">{msg.text}</Notice>}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
+        <Card index={0}>
+          <h2 className="mb-4 text-[16px] font-bold text-lv-text">Saisir un impôt ou un redressement</h2>
+          <div className="space-y-4">
+            <div className="relative" data-tax-picker>
+              <p className="mb-2 text-[14px] font-semibold text-lv-text-2">Joueurs visés</p>
+              {taxSelectedIds.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {taxSelectedIds.map(id => {
+                    const u = users.find(u => u.id === id)
+                    return (
+                      <span key={id} className="inline-flex items-center gap-1 rounded-full bg-[var(--lv-active)] py-1 pl-3 pr-1 text-[13px] text-lv-text">
+                        {u?.username ?? id}
+                        <button onClick={() => setTaxSelectedIds(prev => prev.filter(x => x !== id))} aria-label={`Retirer ${u?.username ?? id}`} className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-lv-card-hover"><Papicon name="cross" size={12} /></button>
+                      </span>
+                    )
+                  })}
+                  <button onClick={() => setTaxSelectedIds([])} className="px-2 text-[13px] font-semibold text-lv-muted hover:text-lv-text">Tout effacer</button>
                 </div>
-
-                {/* Dropdown list */}
-                {taxPickerOpen && (
-                  <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto rounded-xl bg-lv-card border border-lv-line ">
-                    {/* Select All row */}
-                    <button
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-lv-accent hover:bg-[var(--lv-active)] transition-colors border-b border-lv-line"
-                      onClick={() => {
-                        setTaxSelectedIds(users.map(u => u.id))
-                        setTaxPickerOpen(false)
-                        setTaxUserSearch('')
-                      }}
-                    >
-                      <Papicon name="check" size={14} /> Sélectionner tout le serveur ({users.length})
-                    </button>
-                    {users
-                      .filter(u => !taxUserSearch || u.username.toLowerCase().includes(taxUserSearch.toLowerCase()) || u.discord_id.includes(taxUserSearch))
-                      .map(u => {
-                        const selected = taxSelectedIds.includes(u.id)
-                        return (
-                          <button
-                            key={u.id}
-                            onClick={() => {
-                              setTaxSelectedIds(prev =>
-                                selected ? prev.filter(x => x !== u.id) : [...prev, u.id]
-                              )
-                            }}
-                            className={clsx(
- 'w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left transition-colors',
- selected ? 'bg-[rgba(255,138,138,.12)] text-lv-negative' : 'text-lv-text hover:bg-[var(--lv-active)]'
- )}
-                          >
-                            {selected
-                              ? <Papicon name="check" size={14} className="flex-shrink-0" />
-                              : <div className="w-3.5 h-3.5 rounded border border-lv-line flex-shrink-0" />}
-                            <span className="font-bold truncate">{u.username}</span>
-                            <span className="text-xs text-lv-muted ml-auto font-mono">{u.balance?.toFixed(0)} €</span>
-                          </button>
-                        )
-                      })}
-                    {users.filter(u => !taxUserSearch || u.username.toLowerCase().includes(taxUserSearch.toLowerCase()) || u.discord_id.includes(taxUserSearch)).length === 0 && (
-                      <p className="text-lv-muted text-xs p-3">Aucun résultat</p>
-                    )}
-                    <button
-                      className="w-full text-xs text-lv-muted px-3 py-2 hover:bg-[var(--lv-active)] transition-colors border-t border-lv-line"
-                      onClick={() => setTaxPickerOpen(false)}
-                    >Fermer ✕</button>
-                  </div>
-                )}
+              )}
+              <div className="relative">
+                <Papicon name="search" size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lv-muted" />
+                <input type="text" placeholder="Rechercher un joueur…" aria-label="Rechercher un joueur" value={taxUserSearch}
+                  onChange={e => { setTaxUserSearch(e.target.value); setTaxPickerOpen(true) }} onFocus={() => setTaxPickerOpen(true)} className="lv-input !pl-10" />
               </div>
-
-              <input placeholder="Raison (ex: Redressement de juin)" className="lv-input"
-                value={newTax.reason} onChange={e => setNewTax({ ...newTax, reason: e.target.value })} />
-              <input type="number" placeholder="Montant à prélever (€)" className="lv-input"
-                value={newTax.amount} onChange={e => setNewTax({ ...newTax, amount: e.target.value })} />
-
-              <label className="flex items-center gap-3 cursor-pointer py-2">
-                <input type="checkbox" checked={newTax.auto_deduct} onChange={e => setNewTax({ ...newTax, auto_deduct: e.target.checked })} className="luna-checkbox" />
-                <div>
-                  <p className="text-sm font-bold text-lv-text">Prélèvement automatique</p>
-                  <p className="text-[10px] text-lv-muted">Si activé, l&apos;argent est débité immédiatement du solde. Sinon, le joueur devra payer manuellement.</p>
-                </div>
-              </label>
-
-              <button
-                onClick={createTax}
-                disabled={!taxSelectedIds.length || !newTax.amount}
-                className="btn btn-error w-full text-lv-text bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.16)] hover:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <Papicon name="plus" size={16} />
-                Appliquer et Prélever{taxSelectedIds.length > 1 ? ` (${taxSelectedIds.length} utilisateurs)` : ''}
-              </button>
-            </div>
-            <div className="mt-4 p-4 bg-[var(--lv-active)] border border-lv-line rounded-xl text-sm text-lv-accent flex gap-2">
-              <span className="text-lg">💡</span>
-              Pour programmer les impôts globaux du serveur, modifiez le cron de Discord ou l&apos;intervalle dans `discord-bot.ts` directement ou utilisez le bouton ci-dessous, ce prélèvement est immédiat.
-            </div>
-          </div>
-
-          {/* Taxes list */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] px-1">Historique des Prélèvements ({taxes.filter(t => Number(t.amount) > 0).length})</h3>
-            <div className="max-h-[500px] overflow-y-auto space-y-2 pr-1">
-              {taxes.filter(t => Number(t.amount) > 0).map(t => (
-                <div key={t.id} className="glass-card flex items-center justify-between gap-4 py-3">
-                  <div>
-                    <p className="font-bold text-lv-text text-sm">
-                      Utilisateur : <span className="text-lv-accent font-bold">@{t.target?.username || t.user_id || 'Inconnu'}</span>
-                    </p>
-                    <p className="text-xs text-lv-muted">{t.reason}</p>
-                    <div className="mt-1 flex items-center gap-2">
-                       <span className="text-lv-negative font-bold">-{t.amount}€</span>
-                       {t.is_preleve ? <span className="bg-[rgba(126,224,168,.12)] text-lv-positive px-2 py-0.5 rounded text-[10px] font-bold">Prélevé</span> : <span className="bg-[rgba(254,231,92,.1)] text-[#FEE75C] px-2 py-0.5 rounded text-[10px] font-bold">En attente</span>}
-                    </div>
-                  </div>
-                  <button onClick={() => deleteTax(t.id)} className="btn btn-error px-2 py-1.5 flex-shrink-0">
-                    <Papicon name="trash" size={14} />
+              {taxPickerOpen && (
+                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+                  <button onClick={() => { setTaxSelectedIds(users.map(u => u.id)); setTaxPickerOpen(false); setTaxUserSearch('') }}
+                    className="flex min-h-[48px] w-full items-center gap-2 border-b border-lv-line px-3 text-left text-[14px] font-semibold text-lv-accent hover:bg-lv-card-hover">
+                    <Papicon name="check" size={16} /> Tout le serveur ({users.length})
                   </button>
+                  {found.map(u => {
+                    const selected = taxSelectedIds.includes(u.id)
+                    return (
+                      <button key={u.id} onClick={() => setTaxSelectedIds(prev => selected ? prev.filter(x => x !== u.id) : [...prev, u.id])} aria-pressed={selected}
+                        className="flex min-h-[48px] w-full items-center gap-3 px-3 text-left hover:bg-lv-card-hover">
+                        <span className={clsx('flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-[6px] border-2', selected ? 'border-[var(--lv-accent)] bg-[var(--lv-accent)] text-white' : 'border-lv-line')}>
+                          {selected && <Papicon name="check" size={12} />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-[14px] text-lv-text">{u.username}</span>
+                        <span className="text-[12px] tabular-nums text-lv-muted">{formatEuros(u.balance ?? 0)}</span>
+                      </button>
+                    )
+                  })}
+                  {found.length === 0 && <p className="px-3 py-3 text-[14px] text-lv-muted">Aucun résultat</p>}
+                  <button onClick={() => setTaxPickerOpen(false)} className="sticky bottom-0 flex min-h-[44px] w-full items-center justify-center border-t border-lv-line bg-lv-card text-[13px] font-semibold text-lv-muted hover:text-lv-text">Fermer</button>
                 </div>
-              ))}
-              {taxes.filter(t => Number(t.amount) > 0).length === 0 && <p className="text-lv-muted text-sm px-1">Aucun prélèvement enregistré.</p>}
+              )}
             </div>
+            <Field id="tax-reason" label="Motif">
+              <input id="tax-reason" placeholder="ex. redressement de juin" value={newTax.reason} onChange={e => setNewTax({ ...newTax, reason: e.target.value })} className="lv-input" />
+            </Field>
+            <Field id="tax-amount" label="Montant à prélever (€)">
+              <input id="tax-amount" type="number" inputMode="decimal" placeholder="0" value={newTax.amount} onChange={e => setNewTax({ ...newTax, amount: e.target.value })} className="lv-input tabular-nums" />
+            </Field>
+            <Switch checked={newTax.auto_deduct} onChange={v => setNewTax({ ...newTax, auto_deduct: v })}
+              label="Prélèvement automatique" description="Activé : l’argent est débité tout de suite. Désactivé : le joueur paie lui-même depuis Impôts." />
+            <button onClick={createTax} disabled={!taxSelectedIds.length || !newTax.amount} className="btn btn-primary w-full disabled:opacity-50">
+              Appliquer{taxSelectedIds.length > 1 ? ` à ${taxSelectedIds.length} joueurs` : ''}
+            </button>
+            <p className="text-[13px] text-lv-muted">Ce prélèvement est immédiat. Les impôts récurrents du serveur se règlent dans le bot Discord.</p>
           </div>
-        </div>
+        </Card>
+
+        <Card index={1}>
+          <h2 className="mb-3 text-[16px] font-bold text-lv-text">Historique · {shown.length}</h2>
+          {shown.length === 0 ? (
+            <p className="py-6 text-center text-[14px] text-lv-muted">Aucun prélèvement enregistré.</p>
+          ) : (
+            <ul className="max-h-[640px] space-y-1 overflow-y-auto">
+              {shown.map(t => (
+                <li key={t.id} className="flex min-h-[60px] items-center gap-3 rounded-[14px] px-2 hover:bg-[var(--lv-active)]">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-semibold text-lv-text">{t.reason}</p>
+                    <p className="truncate text-[12px] text-lv-muted">@{t.target?.username || t.user_id || 'Inconnu'}</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-0.5">
+                    <span className="text-[14px] font-bold tabular-nums text-lv-negative">{formatEuros(-Number(t.amount), { sign: true })}</span>
+                    <Badge tone={t.is_preleve ? 'positive' : 'warning'}>{t.is_preleve ? 'Prélevé' : 'En attente'}</Badge>
+                  </div>
+                  <button onClick={() => deleteTax(t.id)} aria-label="Supprimer ce prélèvement" className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative">
+                    <Papicon name="trash" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
     </div>
   )
 }

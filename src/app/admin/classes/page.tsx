@@ -2,6 +2,12 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Switch } from '@/components/ui/Switch'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
@@ -104,91 +110,52 @@ export default function AdminClassesPage() {
     saveClasses(classes.filter(c => c.name !== classToRemove))
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
-
   return (
-    <div className="space-y-6 lv-rise max-w-4xl mx-auto p-4 md:p-8">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Gestion des Classes</h1>
-        <p className="text-lv-muted">Gérez les classes disponibles pour les inscriptions des élèves. La création génère automatiquement un rôle Discord.</p>
-      </div>
-
-      {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
-          <Papicon name="alert-circle" size={20} /> {msg.text}
+    <div className="max-w-4xl">
+      <PageHeader title="Classes" subtitle="Classes proposées à l’inscription. Créer une classe crée aussi son rôle Discord." />
+      {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'} className="mb-4">{msg.text}</Notice>}
+      <Card index={0} className="mb-4">
+        <h2 className="mb-4 text-[16px] font-bold text-lv-text">Ajouter une classe</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="cls-name" label="Nom de la classe">
+            <input id="cls-name" type="text" placeholder="ex. 3e A" value={newClassName} onChange={e => setNewClassName(e.target.value)} className="lv-input" />
+          </Field>
+          <Field id="cls-channel" label="ID du salon info-trafic">
+            <input id="cls-channel" type="text" inputMode="numeric" placeholder="ex. 123456789012345678" value={newChannelId} onChange={e => setNewChannelId(e.target.value)} className="lv-input font-mono" />
+          </Field>
         </div>
-      )}
-
-      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-lv-line border-dashed">
-        <h3 className="text-lg font-bold text-lv-text mb-4">Ajouter une classe</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold text-lv-muted uppercase tracking-[.06em] block">Nom de la classe</label>
-            <input 
-              type="text" 
-              placeholder="ex: 3ème A" 
-              className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text"
-              value={newClassName}
-              onChange={e => setNewClassName(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold text-lv-muted uppercase tracking-[.06em] block">ID du Salon Info-Trafic</label>
-            <input 
-              type="text" 
-              placeholder="ex: 123456789012345678" 
-              className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text font-mono"
-              value={newChannelId}
-              onChange={e => setNewChannelId(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className="flex justify-end">
-          <button 
-            onClick={addClass} 
-            disabled={saving || !newClassName.trim() || !newChannelId.trim()} 
-            className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text flex items-center gap-2 px-6 font-bold"
-          >
-            {saving ? <Spinner /> : <Papicon name="plus" size={16} />}
-            Créer la Classe & le Rôle
+        <div className="mt-4 flex justify-end">
+          <button onClick={addClass} disabled={saving || !newClassName.trim() || !newChannelId.trim()} className="btn btn-primary disabled:opacity-50">
+            {saving ? <Spinner /> : <Papicon name="plus" size={18} />} Créer la classe et le rôle
           </button>
         </div>
-      </div>
-
-      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-lv-line">
-        <h3 className="text-lg font-bold text-lv-text mb-4">Classes existantes ({classes.length})</h3>
-        
-        {classes.length === 0 ? (
-          <p className="text-lv-muted text-center p-4">Aucune classe configurée.</p>
+      </Card>
+      <Card index={1}>
+        <h2 className="mb-3 text-[16px] font-bold text-lv-text">Classes existantes · {classes.length}</h2>
+        {loading ? (
+          <div className="space-y-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[64px] rounded-[14px]" />)}</div>
+        ) : classes.length === 0 ? (
+          <p className="py-6 text-center text-[14px] text-lv-muted">Aucune classe configurée.</p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <ul className="space-y-1.5">
             {classes.map(c => (
-              <div key={c.name} className="flex flex-col justify-between p-5 bg-[var(--lv-active)] border border-lv-line hover:border-lv-line rounded-[18px] transition-all gap-4 group ">
-                <div>
-                  <span className="font-bold text-lv-text text-xl">{c.name}</span>
-                  <div className="flex flex-col gap-2 mt-3">
-                    <span className="flex items-center gap-2 text-xs text-lv-muted font-mono bg-lv-bg/60 px-3 py-1.5 rounded-lg border border-lv-line">
-                      <Papicon name="list" size={14} /> Salon: {c.channelId || 'Non défini'}
-                    </span>
-                    <span className="flex items-center gap-2 text-xs text-lv-muted font-mono bg-lv-bg/60 px-3 py-1.5 rounded-lg border border-lv-line">
-                      <Papicon name="list" size={14} className="text-lv-accent" /> Rôle: {c.roleId || 'Non défini'}
-                    </span>
-                  </div>
+              <li key={c.name} className="flex min-h-[64px] items-center gap-3 rounded-[14px] bg-[var(--lv-active)] px-4 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] font-bold text-lv-text">{c.name}</p>
+                  <p className="flex flex-wrap gap-x-4 font-mono text-[12px] text-lv-muted">
+                    <span>Salon {c.channelId || '—'}</span>
+                    <span>Rôle {c.roleId || '—'}</span>
+                  </p>
                 </div>
-                <button 
-                  onClick={() => removeClass(c.name)}
-                  disabled={saving}
-                  className="w-full mt-2 py-3 bg-[rgba(255,138,138,.12)] text-lv-negative hover:bg-[rgba(255,138,138,.16)] hover:text-lv-text rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-2 font-bold"
-                  title="Supprimer la classe"
-                >
-                  <Papicon name="trash" size={16} />
-                  Supprimer
+                <button onClick={() => removeClass(c.name)} disabled={saving} aria-label={`Supprimer la classe ${c.name}`}
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative disabled:opacity-50">
+                  <Papicon name="trash" size={18} />
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </Card>
     </div>
   )
 }
