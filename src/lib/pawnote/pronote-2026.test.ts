@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const pawnote = require('./index.js')
 const { transformCredentials, identify, Request } = pawnote.__test
 
