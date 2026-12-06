@@ -3,7 +3,12 @@
 import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
-import { Dices, TrendingDown, Sparkles, Trophy, AlertCircle } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Tabs } from '@/components/ui/Tabs'
+import { Badge } from '@/components/ui/Badge'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { formatEuros } from '@/lib/format'
 import clsx from 'clsx'
 
 interface CasinoGame {
@@ -35,30 +40,42 @@ function ResultOverlay({ result, onClose }: { result: 'win' | 'lose' | null; onC
 
   const isWin = result === 'win'
   return (
-    <div
-      className="fixed inset-0 z-[9000] flex items-center justify-center cursor-pointer bg-black/80 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div className={clsx(
-        'flex flex-col items-center justify-center gap-6 p-12 rounded-[2rem] border-4 animate-scaleIn shadow-2xl',
-        isWin
-          ? 'bg-discord-success/15 border-discord-success/60 shadow-[0_0_50px_rgba(87,242,135,0.3)]'
-          : 'bg-discord-error/15 border-discord-error/60 shadow-[0_0_50px_rgba(237,66,69,0.3)]'
-      )}>
-        <div className="text-8xl select-none" style={{ filter: isWin ? 'drop-shadow(0 0 30px #57F287)' : 'drop-shadow(0 0 30px #ED4245)' }}>
-          {isWin ? '🏆' : '💀'}
-        </div>
-        <div className={clsx(
-          'text-6xl font-black tracking-tighter text-center leading-none',
-          isWin ? 'text-discord-success' : 'text-discord-error'
-        )}>
-          {isWin ? 'VICTOIRE !' : 'DÉFAITE !'}
-        </div>
-        <div className={clsx('text-sm font-bold uppercase tracking-widest', isWin ? 'text-discord-success/60' : 'text-discord-error/60')}>
-          Cliquez pour continuer
-        </div>
+    <div role="status" className="fixed inset-0 z-[9000] flex cursor-pointer items-center justify-center bg-black/70 p-6 backdrop-blur-sm" onClick={onClose}>
+      <div className="lv-sheet flex w-full max-w-xs flex-col items-center gap-3 rounded-[28px] bg-lv-card p-8 text-center shadow-2xl"
+        style={isWin ? { background: 'var(--lv-gradient)' } : undefined}>
+        <span className={clsx('flex h-16 w-16 items-center justify-center rounded-full', isWin ? 'bg-white text-[#000044]' : 'bg-[rgba(255,138,138,.15)] text-lv-negative')}>
+          <Papicon name={isWin ? 'crown' : 'cross'} size={32} />
+        </span>
+        <p className="text-[32px] font-extrabold tracking-[-.03em] text-white">{isWin ? 'Gagné !' : 'Perdu'}</p>
+        <p className={clsx('text-[13px]', isWin ? 'text-white/75' : 'text-lv-muted')}>Touche pour continuer</p>
       </div>
     </div>
+  )
+}
+
+function PlayingCard({ card, hidden }: { card?: { rank: string; suit: string }; hidden?: boolean }) {
+  if (hidden || !card) {
+    return <div className="h-24 w-16 rounded-[10px] border-2 border-white/15 md:h-28 md:w-20" style={{ background: 'var(--lv-gradient)' }} />
+  }
+  const red = ['♥', '♦'].includes(card.suit)
+  return (
+    <div className={clsx('flex h-24 w-16 select-none flex-col justify-between rounded-[10px] bg-white p-2 shadow-xl md:h-28 md:w-20', red ? 'text-[#d92d3a]' : 'text-black')}>
+      <span className="text-[17px] font-bold leading-none">{card.rank}</span>
+      <span className="self-center text-[28px] leading-none">{card.suit}</span>
+      <span className="rotate-180 text-[17px] font-bold leading-none">{card.rank}</span>
+    </div>
+  )
+}
+
+/** Two-choice picker shared by coin, dice and the roulette outside bets. */
+function Choice({ active, onClick, title, hint }: { active: boolean; onClick: () => void; title: string; hint?: string }) {
+  return (
+    <button onClick={onClick} aria-pressed={active}
+      className={clsx('lv-press min-h-[64px] rounded-[16px] px-3 py-3 text-center transition-colors',
+        active ? 'bg-[var(--lv-accent)] text-white' : 'bg-[var(--lv-active)] text-lv-text-2 hover:bg-lv-card-hover hover:text-lv-text')}>
+      <span className="block text-[15px] font-bold">{title}</span>
+      {hint && <span className={clsx('mt-0.5 block text-[12px]', active ? 'text-white/75' : 'text-lv-muted')}>{hint}</span>}
+    </button>
   )
 }
 
@@ -233,366 +250,208 @@ export default function CasinoPage() {
         : selectedGame?.name?.toLowerCase().includes('blackjack') ? 'blackjack'
           : 'slots'
 
+  const p = profile as any
+  const balance = profile?.balance ?? 0
+
   if (loading) {
     return (
-      <div className="page-container">
-        <div className="flex items-center gap-3 animate-pulse">
-          <div className="w-12 h-12 bg-white/5 rounded-2xl" />
-          <div className="space-y-2">
-            <div className="h-4 w-32 bg-white/5 rounded" />
-            <div className="h-3 w-20 bg-white/5 rounded" />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-          {[1, 2].map(i => <div key={i} className="glass-card h-64 animate-pulse" />)}
+      <div>
+        <Skeleton className="mb-6 h-10 w-48 rounded-xl" />
+        <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
+          <Skeleton className="h-64 rounded-[var(--lv-r-card)]" />
+          <Skeleton className="h-[480px] rounded-[var(--lv-r-card)]" />
         </div>
       </div>
     )
   }
 
-  return (
-    <div className="page-container animate-fadeIn">
-      <ResultOverlay result={overlayResult} onClose={() => setOverlayResult(null)} />
-
-      <div className="mb-12">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <div>
-            <h1 className="text-4xl md:text-5xl font-black text-white tracking-widest uppercase">
-              Luna <span className="text-yellow-500">Casino</span>
-            </h1>
-            <p className="text-discord-muted mt-2 text-sm uppercase tracking-[0.2em]">{t('casino_page.subtitle')} - Espace VIP</p>
-          </div>
-          
-          <div className="hidden md:flex items-center gap-8 px-6 py-4 glass-card rounded-[24px]">
-            <div className="text-center">
-              <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">{t('casino_page.wins')}</p>
-              <p className="text-xl font-bold text-white">{stats.wins}</p>
-            </div>
-            <div className="w-px h-8 bg-white/10" />
-            <div className="text-center">
-              <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">{t('casino_page.losses')}</p>
-              <p className="text-xl font-bold text-white">{stats.losses}</p>
-            </div>
-            <div className="w-px h-8 bg-white/10" />
-            <div className="text-center">
-              <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">{t('casino_page.net_gains')}</p>
-              <p className={clsx('text-xl font-bold', stats.totalWon >= 0 ? 'text-discord-success' : 'text-discord-error')}>
-                {stats.totalWon >= 0 ? '+' : ''}{stats.totalWon.toLocaleString()} €
-              </p>
-            </div>
-          </div>
-        </div>
+  const stage = selectedGame && (
+    <section className="lv-rise min-w-0 rounded-[var(--lv-r-card)] bg-lv-card p-4 md:p-7" style={{ '--i': 1 } as React.CSSProperties}>
+      <div className="mb-6 text-center">
+        <h2 className="text-[22px] font-extrabold tracking-[-.02em] text-lv-text">{selectedGame.name}</h2>
+        {selectedGame.description && <p className="mt-1 text-[14px] text-lv-muted">{selectedGame.description}</p>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-4 mb-8">
-        <div className="px-5 py-2.5 glass-card flex items-center gap-3 rounded-full">
-          <div className="w-2 h-2 rounded-full bg-white shadow-[0_0_10px_white]" />
-          <span className="text-xs font-black tracking-widest uppercase text-white">{t('casino_page.balance_label').replace('{amount}', (profile?.balance.toFixed(0) || '0'))}</span>
-        </div>
-        
-        {(profile as any)?.dirty_balance > 0 && (
-          <div className="px-5 py-2.5 bg-red-950/40 border border-red-500/30 flex items-center gap-3 rounded-full backdrop-blur-md">
-            <div className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_10px_#ef4444]" />
-            <span className="text-xs font-black tracking-widest uppercase text-red-400">{t('casino_page.dirty_money').replace('{amount}', (profile as any).dirty_balance.toFixed(0))}</span>
+      {/* Game visual */}
+      <div className="mx-auto mb-6 max-w-2xl rounded-[20px] bg-lv-bg p-4 md:p-8">
+        {currentGameType === 'slots' && (
+          <div className="relative flex items-center justify-center gap-3 md:gap-5">
+            {(rawResult?.reels || slotResult).map((sym: string, i: number) => (
+              <div key={i} className={clsx('flex h-28 w-20 items-center justify-center overflow-hidden rounded-[18px] bg-lv-card text-[48px] md:h-36 md:w-28 md:text-[64px]',
+                spinning && 'ring-2 ring-[var(--lv-accent)]')}>
+                <span className={clsx(spinning && 'animate-pulse blur-[1px]')}>{sym}</span>
+              </div>
+            ))}
+            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-[var(--lv-accent)]/60" />
           </div>
         )}
 
-        {(profile as any)?.casino_streak > 0 && (
-          <div className={clsx(
-            "px-5 py-2.5 flex items-center gap-3 transition-colors border rounded-full backdrop-blur-md font-black",
-            (profile as any).casino_streak >= 3 
-              ? "bg-yellow-900/30 border-yellow-500/50 text-yellow-400" 
-              : "bg-white/5 border-white/10 text-discord-muted"
-          )}>
-            <Sparkles className="w-4 h-4" />
-            <span className="text-xs tracking-widest uppercase">{t('casino_page.streak').replace('{count}', (profile as any).casino_streak.toString())}</span>
+        {currentGameType === 'coin' && (
+          <div className="flex flex-col items-center gap-6">
+            <div className={clsx('flex h-32 w-32 items-center justify-center rounded-full border-[6px] border-[#f5c84b] bg-gradient-to-br from-[#ffe08a] to-[#c9921a] text-[56px] shadow-xl transition-transform duration-700',
+              spinning ? '[transform:rotateY(1440deg)]' : '[transform:rotateY(0deg)]')}>
+              {spinning ? '🪙' : ((rawResult?.side || guess) === 'tails' ? '🦅' : '🪙')}
+            </div>
+            <div className="grid w-full max-w-sm grid-cols-2 gap-2">
+              {COIN_OPTIONS.map(opt => <Choice key={opt.value} active={guess === opt.value} onClick={() => setGuess(opt.value)} title={opt.label} hint="Gains × 1,9" />)}
+            </div>
           </div>
         )}
 
-        {(profile as any)?.casino_streak >= 3 && (
-          <div className="px-5 py-2.5 bg-red-950/40 border border-red-500/50 flex items-center gap-3 text-red-500 rounded-full font-black backdrop-blur-md">
-            <AlertCircle className="w-4 h-4" />
-            <span className="text-xs tracking-widest uppercase">{t('casino_page.risk').replace('{amount}', ((profile as any).streak_accumulated_winnings?.toFixed(0) || '0'))}</span>
+        {currentGameType === 'dice' && (
+          <div className="flex flex-col items-center gap-6">
+            <div className={clsx('flex h-28 w-28 items-center justify-center rounded-[24px] text-[44px] font-extrabold tabular-nums text-white shadow-xl transition-transform duration-500',
+              spinning ? '[transform:rotate(720deg)]' : '[transform:rotate(0deg)]')} style={{ background: 'var(--lv-gradient)' }}>
+              {spinning ? '?' : (rawResult?.roll || slotResult[0] || '🎲')}
+            </div>
+            <div className="grid w-full max-w-sm grid-cols-2 gap-2">
+              {DICE_OPTIONS.map(opt => <Choice key={opt.value} active={guess === opt.value} onClick={() => setGuess(opt.value)} title={opt.label} hint={`Gains ${opt.desc.replace('.', ',')}`} />)}
+            </div>
           </div>
         )}
-      </div>
 
-      {games.length === 0 ? (
-        <div className="text-center py-32 glass-card">
-          <h2 className="text-2xl font-black text-white mb-2 tracking-widest uppercase">{t('casino_page.no_games')}</h2>
-          <p className="text-discord-muted uppercase font-bold tracking-widest text-xs">{t('casino_page.games_soon')}</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
-          <div className="xl:col-span-3 space-y-4">
-            <p className="text-xs font-black text-discord-muted uppercase tracking-[0.2em] mb-4 pl-2">Jeux disponibles</p>
-            {games.map(game => (
-              <button
-                key={game.id}
-                onClick={() => { setSelectedGame(game); setMessage(null); setGuess('') }}
-                className={clsx(
-                  'w-full text-left p-5 transition-all duration-300 rounded-[24px] border-2 relative',
-                  selectedGame?.id === game.id
-                    ? 'bg-white/10 border-yellow-500 shadow-[0_0_30px_rgba(234,179,8,0.2)] text-white'
-                    : 'glass-card border-transparent hover:border-white/20 text-discord-muted'
-                )}
-              >
-                <div>
-                  <p className="font-black tracking-widest uppercase text-sm">{game.name}</p>
-                  <p className="text-[10px] font-bold tracking-[0.2em] mt-2 opacity-60">LIMITE: {game.min_bet}€ - {game.max_bet}€</p>
+        {currentGameType === 'roulette' && (
+          <div className="flex flex-col items-center gap-6">
+            <div className="relative flex h-40 w-40 items-center justify-center rounded-full border-[10px] border-[#14532d] bg-[#166534]">
+              <span aria-hidden="true" className={clsx('absolute inset-0 rounded-full border-[6px] border-dashed border-white/20 transition-transform duration-[2000ms] ease-out', spinning ? 'rotate-[1440deg]' : 'rotate-0')} />
+              {rawResult?.number !== undefined && !spinning ? (
+                <span className={clsx('flex h-16 w-16 items-center justify-center rounded-full text-[28px] font-extrabold text-white',
+                  rawResult.color === 'red' ? 'bg-[#d92d3a]' : rawResult.color === 'black' ? 'bg-black' : 'bg-[#22c55e]')}>{rawResult.number}</span>
+              ) : <span className="text-[40px]">🎡</span>}
+            </div>
+            <div className="w-full max-w-md space-y-2">
+              <div className="grid grid-cols-4 gap-2">
+                <Choice active={guess === 'even'} onClick={() => setGuess('even')} title="Pair" />
+                <Choice active={guess === 'red'} onClick={() => setGuess('red')} title="Rouge" />
+                <Choice active={guess === 'black'} onClick={() => setGuess('black')} title="Noir" />
+                <Choice active={guess === 'odd'} onClick={() => setGuess('odd')} title="Impair" />
+              </div>
+              <input type="number" min="0" max="36" inputMode="numeric" placeholder="Ou un numéro précis (0 – 36)" aria-label="Numéro précis"
+                value={!['red', 'black', 'even', 'odd'].includes(guess) ? guess : ''} onChange={e => setGuess(e.target.value)} className="lv-input text-center" />
+            </div>
+          </div>
+        )}
+
+        {currentGameType === 'blackjack' && (
+          <div className="flex flex-col gap-8 rounded-[16px] bg-[#14532d] p-5 md:p-8">
+            {(['dealer', 'player'] as const).map(side => (
+              <div key={side} className={clsx('flex flex-col items-center gap-3', side === 'player' && 'flex-col-reverse')}>
+                <p className="text-[13px] font-semibold text-white/70">
+                  {side === 'dealer' ? 'Croupier' : 'Toi'}
+                  {!spinning && rawResult?.[side === 'dealer' ? 'dealerScore' : 'playerScore'] ? ` · ${rawResult[side === 'dealer' ? 'dealerScore' : 'playerScore']}` : ''}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2 md:gap-3">
+                  {spinning ? (<><PlayingCard hidden /><PlayingCard hidden /></>)
+                    : rawResult?.[side] ? rawResult[side].map((c: any, i: number) => <PlayingCard key={i} card={c} />)
+                    : <p className="py-8 text-[13px] text-white/40">En attente des cartes</p>}
                 </div>
-              </button>
+              </div>
             ))}
           </div>
+        )}
+      </div>
 
-          {selectedGame && (
-            <div className="xl:col-span-9">
-              <div className="glass-card p-8 md:p-12 min-h-[600px] flex flex-col justify-between relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-96 h-96 bg-yellow-500/5 rounded-full blur-[100px] pointer-events-none" />
-                
-                <div className="mb-12 text-center relative z-10">
-                  <h2 className="text-3xl font-black text-white uppercase tracking-[0.3em]">{selectedGame.name}</h2>
-                  <p className="text-discord-muted font-bold text-sm mt-3 uppercase tracking-widest">{selectedGame.description}</p>
-                </div>
+      {/* Bet */}
+      <div className="mx-auto max-w-md">
+        <div className="mb-2 flex items-baseline justify-between">
+          <label htmlFor="casino-bet" className="text-[14px] font-semibold text-lv-text-2">{t('casino_page.bet_amount')}</label>
+          <span className="text-[12px] tabular-nums text-lv-muted">{formatEuros(selectedGame.min_bet)} – {formatEuros(selectedGame.max_bet)}</span>
+        </div>
+        <input id="casino-bet" type="number" inputMode="decimal" placeholder="0" value={bet}
+          min={selectedGame.min_bet} max={Math.min(selectedGame.max_bet, balance)}
+          onChange={e => setBet(e.target.value)} disabled={spinning}
+          className="lv-input !h-16 text-center text-[28px] font-extrabold tabular-nums" />
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {[selectedGame.min_bet, Math.floor(selectedGame.max_bet / 2), selectedGame.max_bet].map(v => (
+            <button key={v} onClick={() => setBet(Math.min(v, balance).toString())} className="lv-press min-h-[44px] rounded-[12px] bg-[var(--lv-active)] text-[14px] font-semibold tabular-nums text-lv-text-2 hover:bg-lv-card-hover hover:text-lv-text">
+              {formatEuros(v)}
+            </button>
+          ))}
+        </div>
 
-                {currentGameType === 'slots' && (
-                  <div className="relative py-12 px-4 md:px-8 bg-gradient-to-b from-gray-900 to-black border-4 border-gray-800 rounded-[32px] mx-auto w-full max-w-2xl mb-12 shadow-2xl">
-                    <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10 rounded-[28px]" />
-                    <div className="relative flex items-center justify-center gap-4 md:gap-8 z-10 bg-black/60 p-6 rounded-[24px] shadow-inner border-y-4 border-black">
-                      {(rawResult?.reels || slotResult).map((sym: string, i: number) => (
-                        <div
-                          key={i}
-                          className={clsx(
-                            'w-24 h-32 md:w-32 md:h-40 flex items-center justify-center text-6xl md:text-7xl bg-gradient-to-b from-gray-100 to-gray-300 border-[6px] rounded-[20px] shadow-[inset_0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 overflow-hidden relative',
-                            spinning ? 'border-yellow-500/50 shadow-[0_0_30px_#eab308]' : 'border-gray-400'
-                          )}
-                        >
-                          <div className={clsx("absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/20", spinning && "animate-pulse")} />
-                          <span className={clsx("drop-shadow-lg transition-transform", spinning && "animate-spin-fast blur-[2px] translate-y-full")}>{sym}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 h-1 bg-red-500/80 shadow-[0_0_20px_#ef4444] z-20 pointer-events-none rounded-full" />
-                  </div>
-                )}
+        {message && (
+          <p role="status" className={clsx('mt-4 rounded-[14px] px-4 py-3 text-center text-[14px] font-semibold',
+            message.type === 'win' ? 'bg-[rgba(126,224,168,.12)] text-lv-positive'
+              : message.type === 'lose' ? 'bg-[rgba(255,138,138,.12)] text-lv-negative'
+              : 'bg-[rgba(254,231,92,.1)] text-[#FEE75C]')}>
+            {message.text}
+          </p>
+        )}
 
-                {currentGameType === 'coin' && (
-                  <div className="flex flex-col items-center gap-10 mb-12 relative z-10">
-                     <div className={clsx(
-                       "w-40 h-40 rounded-full border-[8px] border-yellow-400 bg-gradient-to-br from-yellow-300 to-yellow-600 flex items-center justify-center shadow-[inset_0_0_20px_rgba(0,0,0,0.4),_0_20px_50px_rgba(234,179,8,0.4)] transition-all duration-1000",
-                       spinning ? "[transform:rotateY(1440deg)_scale(1.2)]" : "[transform:rotateY(0deg)]"
-                     )}>
-                       <div className="text-6xl drop-shadow-md">
-                         {spinning ? '🪙' : ((rawResult?.side || guess) === 'tails' ? '🦅' : '🪙')}
-                       </div>
-                     </div>
-                     <div className="grid grid-cols-2 gap-4 w-full max-w-md">
-                        {COIN_OPTIONS.map(opt => (
-                          <button
-                            key={opt.value}
-                            onClick={() => setGuess(opt.value)}
-                            className={clsx(
-                              'p-6 rounded-[24px] border-2 transition-all duration-300 text-center uppercase tracking-widest text-xs font-black shadow-lg',
-                              guess === opt.value
-                                ? 'bg-gradient-to-b from-yellow-400 to-yellow-600 border-yellow-300 text-black'
-                                : 'bg-gray-900 border-gray-700 text-gray-400 hover:border-yellow-500 hover:text-white'
-                            )}
-                          >
-                            <span className="block mb-2 text-xl">{opt.label}</span>
-                            <span className={clsx("text-[10px]", guess === opt.value ? 'text-black/70' : 'text-yellow-500')}>Gains × 1.9</span>
-                          </button>
-                        ))}
-                     </div>
-                  </div>
-                )}
+        <button onClick={() => handlePlay(currentGameType)} disabled={spinning || !bet} id="casino-play-btn"
+          className="btn mt-4 w-full !min-h-[56px] !rounded-[18px] text-[17px] text-white disabled:opacity-50" style={{ background: 'var(--lv-gradient)' }}>
+          {spinning ? t('casino_page.spinning') : (currentGameType === 'slots' ? t('casino_page.spin_slots') : t('casino_page.play'))}
+        </button>
+      </div>
 
-                {currentGameType === 'dice' && (
-                  <div className="flex flex-col items-center gap-10 mb-12 relative z-10">
-                     <div className={clsx(
-                       "w-32 h-32 bg-gradient-to-br from-red-500 to-red-800 border-4 border-red-400 rounded-3xl flex flex-col items-center justify-center shadow-[inset_0_0_20px_rgba(0,0,0,0.5),_0_20px_50px_rgba(239,68,68,0.4)] transition-all duration-700",
-                       spinning ? "[transform:rotate(720deg)_scale(1.2)]" : "[transform:rotate(0deg)]"
-                     )}>
-                       <div className="text-5xl font-black text-white drop-shadow-md">
-                         {spinning ? '?' : (rawResult?.roll || slotResult[0] || '🎲')}
-                       </div>
-                     </div>
-                     <div className="grid grid-cols-2 gap-4 w-full max-w-md">
-                        {DICE_OPTIONS.map(opt => (
-                          <button
-                            key={opt.value}
-                            onClick={() => setGuess(opt.value)}
-                            className={clsx(
-                              'p-6 rounded-[24px] border-2 transition-all duration-300 text-center uppercase tracking-widest text-xs font-black shadow-lg',
-                              guess === opt.value
-                                ? 'bg-gradient-to-b from-red-500 to-red-700 border-red-400 text-white'
-                                : 'bg-gray-900 border-gray-700 text-gray-400 hover:border-red-500 hover:text-white'
-                            )}
-                          >
-                            <span className="block mb-2 text-lg">{opt.label}</span>
-                            <span className={clsx("text-[10px]", guess === opt.value ? 'text-red-200' : 'text-red-500')}>Gains {opt.desc}</span>
-                          </button>
-                        ))}
-                     </div>
-                  </div>
-                )}
-
-                {currentGameType === 'roulette' && (
-                  <div className="flex flex-col items-center gap-10 mb-12 relative z-10">
-                     <div className="relative w-48 h-48 rounded-full border-[12px] border-[#3d2314] shadow-2xl bg-green-800 flex items-center justify-center">
-                        <div className={clsx(
-                          "absolute inset-0 rounded-full border-[8px] border-dashed border-yellow-600/30 transition-all duration-[2000ms] ease-out",
-                          spinning ? "rotate-[1440deg]" : "rotate-0"
-                        )} />
-                        {rawResult?.number !== undefined && !spinning ? (
-                          <div className={clsx(
-                            "w-20 h-20 rounded-full flex items-center justify-center text-4xl font-black text-white shadow-inner border-4",
-                            rawResult.color === 'red' ? 'bg-red-600 border-red-400' : rawResult.color === 'black' ? 'bg-gray-900 border-gray-700' : 'bg-green-500 border-green-300'
-                          )}>
-                            {rawResult.number}
-                          </div>
-                        ) : (
-                          <div className="text-5xl drop-shadow-lg">🎡</div>
-                        )}
-                     </div>
-                     <div className="w-full max-w-2xl bg-green-900 p-6 rounded-[32px] border-4 border-[#3d2314] shadow-xl">
-                        <div className="grid grid-cols-4 gap-2 mb-4">
-                          <button onClick={() => setGuess('even')} className={clsx("p-3 rounded-xl border-2 font-black uppercase tracking-widest text-xs transition-colors", guess === 'even' ? "bg-white text-black border-white" : "bg-transparent text-white/70 border-white/20 hover:border-white/50")}>Pair</button>
-                          <button onClick={() => setGuess('red')} className={clsx("p-3 rounded-xl border-2 font-black uppercase tracking-widest text-xs transition-colors", guess === 'red' ? "bg-red-600 text-white border-red-400" : "bg-red-900/50 text-red-200 border-red-500/30 hover:border-red-500")}>Rouge</button>
-                          <button onClick={() => setGuess('black')} className={clsx("p-3 rounded-xl border-2 font-black uppercase tracking-widest text-xs transition-colors", guess === 'black' ? "bg-gray-900 text-white border-gray-500" : "bg-gray-800/50 text-gray-400 border-gray-600/30 hover:border-gray-500")}>Noir</button>
-                          <button onClick={() => setGuess('odd')} className={clsx("p-3 rounded-xl border-2 font-black uppercase tracking-widest text-xs transition-colors", guess === 'odd' ? "bg-white text-black border-white" : "bg-transparent text-white/70 border-white/20 hover:border-white/50")}>Impair</button>
-                        </div>
-                        <div className="flex gap-2">
-                           <input 
-                             type="number" min="0" max="36" placeholder="Numéro précis (0-36)" 
-                             value={!['red','black','even','odd'].includes(guess) ? guess : ''}
-                             onChange={e => setGuess(e.target.value)}
-                             className="flex-1 bg-green-950 border-2 border-green-800/50 rounded-xl px-4 py-3 text-center font-bold text-white placeholder-white/30 focus:border-yellow-500 outline-none"
-                           />
-                        </div>
-                     </div>
-                  </div>
-                )}
-
-                {currentGameType === 'blackjack' && (
-                  <div className="mb-12 relative z-10 w-full max-w-3xl mx-auto bg-green-900 border-8 border-[#3d2314] rounded-[40px] p-8 shadow-2xl flex flex-col gap-10">
-                     <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/felt.png')] opacity-20 rounded-[32px] pointer-events-none" />
-                     
-                     {/* Dealer Area */}
-                     <div className="relative">
-                        <div className="text-center text-white/50 font-black uppercase tracking-widest text-xs mb-4">Croupier {rawResult?.dealerScore && !spinning ? `- ${rawResult.dealerScore}` : ''}</div>
-                        <div className="flex justify-center gap-4">
-                           {spinning ? (
-                             <>
-                               <div className="w-16 h-24 md:w-20 md:h-28 bg-[repeating-linear-gradient(45deg,#1f2937,#1f2937_10px,#374151_10px,#374151_20px)] rounded-lg border-2 border-white/20 shadow-xl" />
-                               <div className="w-16 h-24 md:w-20 md:h-28 bg-[repeating-linear-gradient(45deg,#1f2937,#1f2937_10px,#374151_10px,#374151_20px)] rounded-lg border-2 border-white/20 shadow-xl" />
-                             </>
-                           ) : rawResult?.dealer ? (
-                             rawResult.dealer.map((c: any, i: number) => (
-                               <div key={i} className="w-16 h-24 md:w-20 md:h-28 bg-white rounded-lg shadow-xl flex flex-col justify-between p-2 select-none border border-black/10 transform transition-transform hover:-translate-y-2">
-                                  <div className={clsx("text-lg font-bold leading-none", ['♥','♦'].includes(c.suit) ? 'text-red-600' : 'text-black')}>{c.rank}</div>
-                                  <div className={clsx("text-3xl self-center", ['♥','♦'].includes(c.suit) ? 'text-red-600' : 'text-black')}>{c.suit}</div>
-                                  <div className={clsx("text-lg font-bold leading-none rotate-180", ['♥','♦'].includes(c.suit) ? 'text-red-600' : 'text-black')}>{c.rank}</div>
-                               </div>
-                             ))
-                           ) : (
-                             <div className="text-white/20 font-bold uppercase tracking-widest text-sm py-8">En attente des cartes</div>
-                           )}
-                        </div>
-                     </div>
-
-                     {/* Player Area */}
-                     <div className="relative">
-                        <div className="flex justify-center gap-4 mb-4">
-                           {spinning ? (
-                             <>
-                               <div className="w-16 h-24 md:w-20 md:h-28 bg-[repeating-linear-gradient(45deg,#1f2937,#1f2937_10px,#374151_10px,#374151_20px)] rounded-lg border-2 border-white/20 shadow-xl" />
-                               <div className="w-16 h-24 md:w-20 md:h-28 bg-[repeating-linear-gradient(45deg,#1f2937,#1f2937_10px,#374151_10px,#374151_20px)] rounded-lg border-2 border-white/20 shadow-xl" />
-                             </>
-                           ) : rawResult?.player ? (
-                             rawResult.player.map((c: any, i: number) => (
-                               <div key={i} className="w-16 h-24 md:w-20 md:h-28 bg-white rounded-lg shadow-xl flex flex-col justify-between p-2 select-none border border-black/10 transform transition-transform hover:-translate-y-2">
-                                  <div className={clsx("text-lg font-bold leading-none", ['♥','♦'].includes(c.suit) ? 'text-red-600' : 'text-black')}>{c.rank}</div>
-                                  <div className={clsx("text-3xl self-center", ['♥','♦'].includes(c.suit) ? 'text-red-600' : 'text-black')}>{c.suit}</div>
-                                  <div className={clsx("text-lg font-bold leading-none rotate-180", ['♥','♦'].includes(c.suit) ? 'text-red-600' : 'text-black')}>{c.rank}</div>
-                               </div>
-                             ))
-                           ) : (
-                             <div className="text-white/20 font-bold uppercase tracking-widest text-sm py-8">En attente des cartes</div>
-                           )}
-                        </div>
-                        <div className="text-center text-yellow-400 font-black uppercase tracking-widest text-xs">Vous {rawResult?.playerScore && !spinning ? `- ${rawResult.playerScore}` : ''}</div>
-                     </div>
-                  </div>
-                )}
-
-                <div className="max-w-xl mx-auto w-full relative z-10 bg-black/40 p-6 md:p-8 rounded-[32px] border border-white/5">
-                  <div className="mb-6">
-                    <div className="flex items-center justify-between mb-3">
-                      <label className="text-xs font-black text-discord-muted uppercase tracking-widest">{t('casino_page.bet_amount')}</label>
-                      <span className="text-xs font-bold text-discord-success/80 font-mono bg-discord-success/10 px-3 py-1 rounded-full border border-discord-success/20">Limite: {selectedGame.min_bet}€ - {selectedGame.max_bet}€</span>
-                    </div>
-                    <div className="relative">
-                      <input
-                        type="number"
-                        placeholder="0"
-                        className="glass-input w-full px-6 py-6 text-center font-mono text-3xl font-black focus:border-yellow-500 transition-colors shadow-inner rounded-[24px]"
-                        value={bet}
-                        min={selectedGame.min_bet}
-                        max={Math.min(selectedGame.max_bet, profile?.balance || 0)}
-                        onChange={e => setBet(e.target.value)}
-                        disabled={spinning}
-                      />
-                      <div className="flex justify-center gap-3 mt-4">
-                        {[selectedGame.min_bet, Math.floor(selectedGame.max_bet / 2), selectedGame.max_bet].map(v => (
-                          <button
-                            key={v}
-                            onClick={() => setBet(Math.min(v, profile?.balance || 0).toString())}
-                            className="flex-1 py-3 text-xs font-black tracking-widest uppercase bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white transition-colors rounded-xl border border-white/5"
-                          >{v}€</button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {message && (
-                    <div className={clsx(
-                      'p-4 rounded-xl text-sm font-black tracking-widest uppercase text-center mb-6 flex items-center justify-center gap-3 animate-fadeIn border',
-                      message.type === 'win'
-                        ? 'bg-discord-success/10 text-discord-success border-discord-success/30'
-                        : message.type === 'lose'
-                          ? 'bg-discord-error/10 text-discord-error border-discord-error/30'
-                          : 'bg-yellow-500/10 text-yellow-500 border-yellow-500/30'
-                    )}>
-                      {message.type === 'error' ? <AlertCircle className="w-5 h-5" /> : null}
-                      {message.text}
-                    </div>
-                  )}
-
-                  <button
-                    onClick={() => handlePlay(currentGameType)}
-                    disabled={spinning || !bet}
-                    className="w-full btn bg-white hover:bg-gray-200 text-black py-6 rounded-[24px] flex items-center justify-center gap-3 transition-all disabled:opacity-50 shadow-[0_0_20px_rgba(255,255,255,0.2)] disabled:shadow-none"
-                    id="casino-play-btn"
-                  >
-                    <span className="font-black uppercase tracking-[0.2em] text-lg">
-                      {spinning ? t('casino_page.spinning') : (currentGameType === 'slots' ? t('casino_page.spin_slots') : t('casino_page.play'))}
-                    </span>
-                  </button>
-                </div>
-
-                {currentGameType === 'slots' && (
-                  <div className="mt-12 pt-8 border-t border-white/5 relative z-10">
-                    <p className="text-xs font-black text-discord-muted uppercase tracking-widest mb-6 text-center">{t('casino_page.potential_wins')}</p>
-                    <div className="grid grid-cols-3 gap-4 text-center">
-                      <div className="glass-card py-4 font-mono tracking-widest text-lg bg-black/40">🍒🍒🍒<br/><span className="text-yellow-500 font-black mt-2 block text-sm">× 10</span></div>
-                      <div className="glass-card py-4 font-mono tracking-widest text-lg bg-black/40">💎💎💎<br/><span className="text-yellow-500 font-black mt-2 block text-sm">× 25</span></div>
-                      <div className="glass-card py-4 font-mono tracking-widest text-lg bg-black/40 border-yellow-500/30">🎰🎰🎰<br/><span className="text-yellow-500 font-black mt-2 block text-sm">× 50</span></div>
-                    </div>
-                  </div>
-                )}
+      {currentGameType === 'slots' && (
+        <div className="mx-auto mt-8 max-w-md border-t border-lv-line pt-5">
+          <p className="mb-3 text-center text-[13px] font-semibold text-lv-muted">{t('casino_page.potential_wins')}</p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {[['🍒🍒🍒', '× 10'], ['💎💎💎', '× 25'], ['🎰🎰🎰', '× 50']].map(([sym, mult]) => (
+              <div key={sym} className="rounded-[14px] bg-[var(--lv-active)] py-3">
+                <p className="text-[18px] tracking-[.1em]">{sym}</p>
+                <p className="mt-1 text-[13px] font-bold text-lv-accent">{mult}</p>
               </div>
-            </div>
-          )}
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+
+  const pickGame = (game: CasinoGame) => { setSelectedGame(game); setMessage(null); setGuess('') }
+
+  return (
+    <div>
+      <ResultOverlay result={overlayResult} onClose={() => setOverlayResult(null)} />
+
+      <PageHeader title="Casino" subtitle={t('casino_page.subtitle')} />
+
+      {/* Status strip */}
+      <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { label: 'Solde', value: formatEuros(balance), tone: 'text-lv-text' },
+          { label: t('casino_page.wins'), value: String(stats.wins), tone: 'text-lv-text' },
+          { label: t('casino_page.losses'), value: String(stats.losses), tone: 'text-lv-text' },
+          { label: t('casino_page.net_gains'), value: formatEuros(stats.totalWon, { sign: true }), tone: stats.totalWon >= 0 ? 'text-lv-positive' : 'text-lv-negative' },
+        ].map(x => (
+          <div key={x.label} className="rounded-[16px] bg-lv-card px-4 py-3">
+            <p className="text-[12px] text-lv-muted">{x.label}</p>
+            <p className={clsx('text-[18px] font-bold tabular-nums', x.tone)}>{x.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {(p?.dirty_balance > 0 || p?.casino_streak > 0) && (
+        <div className="mb-5 flex flex-wrap gap-2">
+          {p?.dirty_balance > 0 && <Badge tone="negative">{t('casino_page.dirty_money').replace('{amount}', p.dirty_balance.toFixed(0))}</Badge>}
+          {p?.casino_streak > 0 && <Badge tone={p.casino_streak >= 3 ? 'warning' : 'neutral'}><Papicon name="sparkles" size={14} /> {t('casino_page.streak').replace('{count}', p.casino_streak.toString())}</Badge>}
+          {p?.casino_streak >= 3 && <Badge tone="negative"><Papicon name="alert-triangle" size={14} /> {t('casino_page.risk').replace('{amount}', (p.streak_accumulated_winnings?.toFixed(0) || '0'))}</Badge>}
+        </div>
+      )}
+
+      {games.length === 0 ? (
+        <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+          <Papicon name="sparkles" size={32} className="mx-auto text-lv-muted" />
+          <p className="mt-3 text-[16px] font-bold text-lv-text">{t('casino_page.no_games')}</p>
+          <p className="mt-1 text-[14px] text-lv-muted">{t('casino_page.games_soon')}</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] lg:items-start">
+          <Tabs className="lg:hidden" label="Jeu" value={selectedGame?.id ?? ''} onChange={id => { const g = games.find(x => x.id === id); if (g) pickGame(g) }}
+            tabs={games.map(g => ({ id: g.id, label: g.name }))} />
+          <nav aria-label="Jeux" className="lv-rise hidden space-y-1 rounded-[var(--lv-r-card)] bg-lv-card p-2 lg:block" style={{ '--i': 0 } as React.CSSProperties}>
+            {games.map(game => (
+              <button key={game.id} onClick={() => pickGame(game)} aria-current={selectedGame?.id === game.id ? 'true' : undefined}
+                className={clsx('flex min-h-[56px] w-full flex-col justify-center rounded-[14px] px-3 text-left',
+                  selectedGame?.id === game.id ? 'bg-[var(--lv-active)] text-lv-text' : 'text-lv-text-2 hover:bg-[var(--lv-active)]')}>
+                <span className="text-[15px] font-semibold">{game.name}</span>
+                <span className="text-[12px] tabular-nums text-lv-muted">{formatEuros(game.min_bet)} – {formatEuros(game.max_bet)}</span>
+              </button>
+            ))}
+          </nav>
+          {stage}
         </div>
       )}
     </div>
