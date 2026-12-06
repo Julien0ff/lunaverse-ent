@@ -1,29 +1,49 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { Home, Key, Map, Layers, Plus, Users, Search, ShoppingCart, Loader2, CheckCircle2, XCircle, ChevronDown } from 'lucide-react'
+import { Papicon, type PapiconName } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
+import { Modal } from '@/components/ui/Modal'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
+import { formatEuros } from '@/lib/format'
 import { useAuth } from '@/context/AuthContext'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 
-const HOUSE_TYPES = [
-  { 
-    type: 'Appartement', price: 5000, maxRooms: 10, icon: Layers, 
-    colorClass: 'text-discord-blurple', bgClass: 'bg-discord-blurple', 
-    bgHoverClass: 'hover:bg-discord-blurple/80', bgLightClass: 'bg-discord-blurple/10' 
-  },
-  { 
-    type: 'Maison', price: 20000, maxRooms: 20, icon: Home, 
-    colorClass: 'text-discord-success', bgClass: 'bg-discord-success', 
-    bgHoverClass: 'hover:bg-discord-success/80', bgLightClass: 'bg-discord-success/10' 
-  },
-  { 
-    type: 'Villa', price: 50000, maxRooms: 40, icon: Map, 
-    colorClass: 'text-discord-warning', bgClass: 'bg-discord-warning', 
-    bgHoverClass: 'hover:bg-discord-warning/80', bgLightClass: 'bg-discord-warning/10' 
-  }
+const HOUSE_TYPES: { type: string; price: number; maxRooms: number; icon: PapiconName; blurb: string }[] = [
+  { type: 'Appartement', price: 5000, maxRooms: 10, icon: 'grid', blurb: 'Pour commencer, jusqu’à 10 pièces.' },
+  { type: 'Maison', price: 20000, maxRooms: 20, icon: 'home', blurb: 'De la place pour la famille, jusqu’à 20 pièces.' },
+  { type: 'Villa', price: 50000, maxRooms: 40, icon: 'crown', blurb: 'Le grand luxe, jusqu’à 40 pièces.' },
 ]
+
+const FURNITURE = [
+  { id: 'canape', label: 'Canapé', icon: '🛋️' },
+  { id: 'lit', label: 'Lit double', icon: '🛏️' },
+  { id: 'tv', label: 'Télévision', icon: '📺' },
+  { id: 'bureau', label: 'Bureau', icon: '🖥️' },
+  { id: 'frigo', label: 'Frigo', icon: '❄️' },
+  { id: 'four', label: 'Four', icon: '🍳' },
+]
+
+/** Avatar with an initial fallback when the image is missing or fails. */
+function Avatar({ url, name, size = 40 }: { url?: string | null; name?: string | null; size?: number }) {
+  const [failed, setFailed] = useState(false)
+  const style = { width: size, height: size }
+  if (url && !failed) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={url} alt="" style={style} className="flex-shrink-0 rounded-full object-cover" onError={() => setFailed(true)} />
+  }
+  return (
+    <span style={style} className="flex flex-shrink-0 items-center justify-center rounded-full bg-[var(--lv-active)] text-[14px] font-bold text-lv-text-2">
+      {(name || '?').charAt(0).toUpperCase()}
+    </span>
+  )
+}
 
 export default function MaisonPage() {
   const { user, profile } = useAuth()
@@ -256,391 +276,256 @@ export default function MaisonPage() {
 
   if (!user) return null
 
+  const notices = (
+    <>
+      {error && <p role="alert" className="mb-4 rounded-[14px] bg-[rgba(255,138,138,.12)] px-4 py-3 text-[14px] font-semibold text-lv-negative">{error}</p>}
+      {success && <p role="status" className="mb-4 rounded-[14px] bg-[rgba(126,224,168,.12)] px-4 py-3 text-[14px] font-semibold text-lv-positive">{success}</p>}
+    </>
+  )
+
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-[70vh]">
-        <Loader2 className="w-12 h-12 text-discord-blurple animate-spin" />
+      <div>
+        <Skeleton className="mb-6 h-10 w-64 rounded-xl" />
+        <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[220px] rounded-[var(--lv-r-card)]" />)}</div>
       </div>
     )
   }
 
   if (data?.status === 'pending_invite') {
     return (
-      <div className="flex flex-col justify-center items-center h-[70vh] space-y-6">
-        <div className="w-20 h-20 bg-discord-warning/20 rounded-full flex items-center justify-center">
-          <Home className="w-10 h-10 text-discord-warning animate-bounce" />
-        </div>
-        <div className="text-center">
-          <h2 className="text-2xl font-black text-white mb-2">Invitation en attente</h2>
-          <p className="text-discord-muted max-w-md">Un adulte vous a invité à rejoindre sa maison. Accepter l'invitation vous donnera accès aux salons Discord privés.</p>
-        </div>
-        <div className="flex gap-4">
-          <button onClick={() => respondToInvite(data.house_id, true)} className="flex items-center px-4 py-2 rounded-xl font-bold transition-colors bg-discord-success/20 text-discord-success hover:bg-discord-success/30">
-            <CheckCircle2 className="w-5 h-5 mr-2" /> Accepter
-          </button>
-          <button onClick={() => respondToInvite(data.house_id, false)} className="flex items-center px-4 py-2 rounded-xl font-bold transition-colors bg-discord-error/20 text-discord-error hover:bg-discord-error/30">
-            <XCircle className="w-5 h-5 mr-2" /> Refuser
-          </button>
-        </div>
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Card className="max-w-md text-center">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--lv-active)] text-lv-accent"><Papicon name="mail" size={28} /></span>
+          <h1 className="mt-4 text-[22px] font-extrabold tracking-[-.02em] text-lv-text">Invitation en attente</h1>
+          <p className="mt-2 text-[14px] text-lv-text-2">On t’invite à rejoindre une maison. En acceptant, tu auras accès à ses salons Discord privés.</p>
+          {notices}
+          <div className="mt-5 flex justify-center gap-2">
+            <button onClick={() => respondToInvite(data.house_id, false)} className="btn btn-ghost">Refuser</button>
+            <button onClick={() => respondToInvite(data.house_id, true)} className="btn btn-primary"><Papicon name="check" size={18} /> Accepter</button>
+          </div>
+        </Card>
       </div>
     )
   }
 
   if (data?.status === 'no_house') {
     return (
-      <div className="page-container max-w-5xl mx-auto space-y-8 animate-fadeIn">
-        <div className="text-center space-y-4 mb-12">
-          <h1 className="text-4xl font-black text-white">Agence Immobilière</h1>
-          <p className="text-discord-muted max-w-2xl mx-auto text-lg">
-            Devenez propriétaire ! Achetez votre propre logement sur l'ENT avec vos euros. L'achat génère instantanément vos salons privés sur Discord.
-          </p>
-          {error && <div className="text-discord-red font-bold p-4 bg-discord-red/10 rounded-xl max-w-md mx-auto">{error}</div>}
-          {success && <div className="text-discord-success font-bold p-4 bg-discord-success/10 rounded-xl max-w-md mx-auto">{success}</div>}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div>
+        <PageHeader title="Agence immobilière" subtitle="Achète ton logement avec tes euros : l’achat crée tout de suite tes salons privés sur Discord." />
+        {notices}
+        <ul className="grid gap-4 md:grid-cols-3">
           {HOUSE_TYPES.map((h, i) => (
-            <div key={i} className="glass-card p-6 flex flex-col relative overflow-hidden group">
-              <div className={clsx("absolute top-0 right-0 w-32 h-32 rounded-bl-full transition-transform group-hover:scale-110", h.bgLightClass)} />
-              <h3 className="text-2xl font-black text-white mb-2 flex items-center gap-3">
-                <h.icon className={clsx("w-8 h-8", h.colorClass)} />
-                {h.type}
-              </h3>
-              <p className="text-discord-muted text-sm font-medium mb-6">
-                Idéal pour commencer, limité à {h.maxRooms} pièces maximum.
-              </p>
-              
-              <div className="mt-auto">
-                <div className="text-3xl font-black text-white mb-4">
-                  {h.price.toLocaleString()} <span className="text-sm text-discord-muted">€</span>
-                </div>
-                <button 
-                  onClick={() => setBuyConfirm({ type: h.type, price: h.price })}
-                  disabled={buying}
-                  className={clsx(
-                    "w-full py-3 rounded-xl font-bold flex justify-center items-center gap-2 text-white transition-colors disabled:opacity-50",
-                    h.bgClass, h.bgHoverClass
-                  )}
-                >
-                  {buying ? <Loader2 className="w-5 h-5 animate-spin" /> : <ShoppingCart className="w-5 h-5" />}
-                  Acheter
-                </button>
-              </div>
-            </div>
+            <li key={h.type} className="lv-rise flex flex-col rounded-[var(--lv-r-card)] bg-lv-card p-5" style={{ '--i': i } as React.CSSProperties}>
+              <span className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[var(--lv-active)] text-lv-accent"><Papicon name={h.icon} size={24} /></span>
+              <h2 className="mt-4 text-[20px] font-extrabold tracking-[-.02em] text-lv-text">{h.type}</h2>
+              <p className="mt-1 text-[14px] text-lv-muted">{h.blurb}</p>
+              <p className="mt-5 text-[28px] font-extrabold tabular-nums tracking-[-.03em] text-lv-text">{formatEuros(h.price)}</p>
+              <button onClick={() => setBuyConfirm({ type: h.type, price: h.price })} disabled={buying} className="btn btn-primary mt-4 w-full disabled:opacity-50">
+                {buying ? <Spinner /> : 'Acheter'}
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
 
-        {/* Modal Buy Confirm */}
-        {buyConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-[#1e1f22] border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl animate-scaleIn">
-              <h3 className="text-xl font-black text-white mb-2">Confirmer l'achat</h3>
-              <p className="text-discord-muted mb-6">
-                Voulez-vous vraiment acheter : <strong className="text-white">{buyConfirm.type}</strong> pour <strong className="text-discord-success">{buyConfirm.price} €</strong> ?<br/><br/>
-                L'argent sera débité de votre compte bancaire en jeu.
-              </p>
-              <div className="flex gap-4">
-                <button onClick={() => setBuyConfirm(null)} className="flex-1 py-2.5 rounded-xl font-bold text-white bg-white/5 hover:bg-white/10 transition-colors">
-                  Annuler
-                </button>
-                <button onClick={executeBuy} className="flex-1 py-2.5 rounded-xl font-bold text-white bg-discord-blurple hover:bg-discord-blurple/80 transition-colors">
-                  Confirmer
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <Modal
+          open={!!buyConfirm}
+          onClose={() => setBuyConfirm(null)}
+          title="Confirmer l’achat"
+          size="sm"
+          footer={<>
+            <button onClick={() => setBuyConfirm(null)} className="btn btn-ghost">Annuler</button>
+            <button onClick={executeBuy} className="btn btn-primary">Acheter · {buyConfirm ? formatEuros(buyConfirm.price) : ''}</button>
+          </>}
+        >
+          <p className="text-[15px] text-lv-text-2">
+            Acheter <strong className="text-lv-text">{buyConfirm?.type}</strong> pour <strong className="text-lv-text">{buyConfirm ? formatEuros(buyConfirm.price) : ''}</strong> ? Le montant sera débité de ton compte.
+          </p>
+        </Modal>
       </div>
     )
   }
 
   if (data?.status === 'has_house') {
     const { house, rooms, members, items } = data
+    const isOwner = user.id === house.owner_id
     return (
-      <div className="page-container max-w-[1600px] mx-auto space-y-6 animate-fadeIn w-full">
-        {/* En-tête */}
-        <div className="glass-card p-8 flex items-center justify-between relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-discord-blurple/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="relative z-10">
-            <h1 className="text-4xl font-black text-white mb-2 flex items-center gap-3">
-              <Home className="w-10 h-10 text-discord-blurple" />
-              {house.type} de {data.owner?.nickname_rp || data.owner?.username || 'Propriétaire'}
-            </h1>
-            <p className="text-discord-muted text-lg font-medium">
-              Surface : {house.sq_meters} m² • Salons Discord générés
-            </p>
-          </div>
-          {user.id === house.owner_id && (
-            <div className="hidden md:flex gap-4">
-              <button onClick={() => setRoomModal(true)} className="flex items-center px-4 py-2 rounded-xl font-bold transition-colors bg-discord-blurple/20 text-discord-blurple border border-discord-blurple/30 hover:bg-discord-blurple/30">
-                <Plus className="w-4 h-4 mr-2" /> Nouvelle Pièce
-              </button>
-              <button onClick={() => setItemModal(true)} className="flex items-center px-4 py-2 rounded-xl font-bold transition-colors bg-white/10 text-white hover:bg-white/20 border border-white/5">
-                <ShoppingCart className="w-4 h-4 mr-2" /> Boutique Meubles
-              </button>
+      <div>
+        <PageHeader
+          title={`${house.house_type ?? house.type} de ${data.owner?.nickname_rp || data.owner?.username || 'Propriétaire'}`}
+          subtitle={`${house.sq_meters} m² · ${rooms.length} pièce${rooms.length > 1 ? 's' : ''} · salons Discord privés`}
+          actions={isOwner ? (
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setItemModal(true)} className="btn btn-ghost"><Papicon name="chair" size={18} /> Meubles</button>
+              <button onClick={() => setRoomModal(true)} className="btn btn-primary"><Papicon name="plus" size={18} /> Nouvelle pièce</button>
             </div>
-          )}
-        </div>
-        
-        {/* Messages d'erreur et de succès */}
-        {error && <div className="text-discord-red font-bold p-4 bg-discord-red/10 rounded-xl w-full border border-discord-red/20">{error}</div>}
-        {success && <div className="text-discord-success font-bold p-4 bg-discord-success/10 rounded-xl w-full border border-discord-success/20">{success}</div>}
+          ) : undefined}
+        />
+        {notices}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main Area: Rooms & Items */}
-          <div className="lg:col-span-2 space-y-6">
-            <div className="glass-card p-6">
-              <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-3">
-                <Layers className="w-5 h-5 text-discord-muted" />
-                Pièces & Salons ({rooms.length})
-              </h2>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+          <div className="space-y-4">
+            <Card index={0}>
+              <h2 className="mb-3 text-[16px] font-bold text-lv-text">Pièces et salons · {rooms.length}</h2>
               {rooms.length === 0 ? (
-                <div className="text-center py-8 text-discord-muted">Aucune pièce n'a encore été construite.</div>
+                <p className="py-6 text-center text-[14px] text-lv-muted">Aucune pièce construite pour l’instant.</p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <ul className="grid gap-2 sm:grid-cols-2">
                   {rooms.map((r: any) => (
-                    <div key={r.id} className="p-4 bg-black/20 rounded-xl border border-white/5 flex items-center gap-4 hover:border-discord-blurple/50 transition-colors">
-                      <div className="w-10 h-10 rounded-full bg-discord-blurple/10 flex items-center justify-center">
-                        {r.type === 'voice' ? <Key className="w-5 h-5 text-discord-green" /> : <Home className="w-5 h-5 text-discord-blurple" />}
+                    <li key={r.id} className="flex min-h-[60px] items-center gap-3 rounded-[14px] bg-[var(--lv-active)] px-3">
+                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-lv-card text-lv-text-2">
+                        <Papicon name={r.type === 'voice' ? 'phone' : 'text-bubble'} size={18} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-[15px] font-semibold capitalize text-lv-text">{r.name}</p>
+                        <p className="text-[12px] text-lv-muted">{r.type === 'voice' ? 'Salon vocal' : 'Salon écrit'}</p>
                       </div>
-                      <div>
-                        <div className="font-bold text-white capitalize">{r.name}</div>
-                        <div className="text-xs text-discord-muted uppercase tracking-wider">{r.type === 'voice' ? 'Vocal' : 'Textuel'}</div>
-                      </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
-            </div>
-            
-            {/* Meubles */}
-            <div className="glass-card p-6">
-              <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-3">
-                <ShoppingCart className="w-5 h-5 text-discord-muted" />
-                Meubles & Objets de la Maison
-              </h2>
+            </Card>
+
+            <Card index={1}>
+              <h2 className="mb-3 text-[16px] font-bold text-lv-text">Meubles · {items.length}</h2>
               {items.length === 0 ? (
-                <div className="text-center py-8 text-discord-muted">Aucun meuble acheté pour le moment.</div>
+                <p className="py-6 text-center text-[14px] text-lv-muted">Aucun meuble pour le moment.</p>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  {items.map((it: any) => (
-                    <div key={it.id} className="p-3 bg-black/20 rounded-xl text-center border border-white/5">
-                      <div className="text-2xl mb-2">📦</div>
-                      <div className="font-bold text-sm text-white capitalize">{it.item_id}</div>
-                    </div>
-                  ))}
-                </div>
+                <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6">
+                  {items.map((it: any) => {
+                    const f = FURNITURE.find(x => x.id === it.item_id)
+                    return (
+                      <li key={it.id} className="flex flex-col items-center gap-1 rounded-[14px] bg-[var(--lv-active)] p-3 text-center">
+                        <span aria-hidden="true" className="text-[28px]">{f?.icon ?? '📦'}</span>
+                        <span className="w-full truncate text-[13px] font-semibold capitalize text-lv-text">{f?.label ?? it.item_id}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
-            </div>
+            </Card>
           </div>
 
-          {/* Sidebar: Family Members */}
-          <div className="space-y-6">
-            <div className="glass-card p-6">
-              <div className="flex flex-col mb-6 gap-3">
-                <h2 className="text-xl font-bold text-white flex items-center gap-3">
-                  <Users className="w-5 h-5 text-discord-muted" />
-                  Membres
-                </h2>
-                {user.id === house.owner_id && (
-                  <div className="relative mb-2">
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Search className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 text-discord-muted" />
-                        <input 
-                          type="text" 
-                          placeholder="Rechercher un pseudo..." 
-                          value={searchQuery}
-                          onChange={e => handleSearch(e.target.value)}
-                          className="glass-input text-xs w-full pl-8"
-                        />
-                      </div>
-                      <button onClick={inviteMember} disabled={!inviteDiscordId} className="bg-discord-blurple text-white px-3 py-1 rounded text-xs font-bold hover:bg-discord-blurple/80 disabled:opacity-50">
-                        Inviter
-                      </button>
+          <div className="space-y-4">
+            <Card index={2}>
+              <h2 className="mb-3 text-[16px] font-bold text-lv-text">Membres · {members.length + 1}</h2>
+
+              {isOwner && (
+                <div className="relative mb-4">
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Papicon name="search" size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lv-muted" />
+                      <input type="text" placeholder="Pseudo Discord…" aria-label="Rechercher un membre à inviter" value={searchQuery} onChange={e => handleSearch(e.target.value)} className="lv-input !pl-10" />
                     </div>
-                    {searchResults.length > 0 && (
-                      <div className="absolute z-10 top-full left-0 right-0 mt-1 p-2 bg-[#1E1F22] rounded-xl border border-white/10 shadow-2xl max-h-40 overflow-y-auto">
-                        {searchResults.map((m: any) => (
-                          <button
-                            key={m.user.id}
-                            onClick={() => {
-                              setInviteDiscordId(m.user.id)
-                              setSearchQuery(m.user.global_name || m.user.username)
-                              setSearchResults([])
-                            }}
-                            className="w-full text-left p-2 rounded-lg hover:bg-white/5 flex items-center gap-3 transition-colors"
-                          >
-                            <span className="font-bold text-white text-xs truncate">{m.user.global_name || m.user.username}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <button onClick={inviteMember} disabled={!inviteDiscordId} className="btn btn-primary disabled:opacity-50">Inviter</button>
                   </div>
-                )}
-              </div>
-              
-              <div className="space-y-4">
-                {/* Owner */}
-                <div className="flex items-center gap-3 p-3 bg-discord-blurple/10 rounded-xl border border-discord-blurple/20">
-                  {data.owner?.avatar_url ? (
-                    <>
-                      <img 
-                        src={data.owner.avatar_url} 
-                        alt="" 
-                        className="w-10 h-10 rounded-full object-cover shrink-0" 
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none'
-                          e.currentTarget.nextElementSibling?.classList.remove('hidden')
-                        }}
-                      />
-                      <div className="hidden w-10 h-10 rounded-full bg-discord-blurple flex items-center justify-center text-white font-bold shrink-0">
-                        {(data.owner?.username || '?').charAt(0).toUpperCase()}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-discord-blurple flex items-center justify-center text-white font-bold shrink-0">
-                      {(data.owner?.username || '?').charAt(0).toUpperCase()}
+                  {searchResults.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full z-10 mt-2 max-h-56 overflow-y-auto rounded-[14px] border border-lv-line bg-lv-card shadow-2xl">
+                      {searchResults.map((m: any) => (
+                        <button key={m.user.id}
+                          onClick={() => { setInviteDiscordId(m.user.id); setSearchQuery(m.user.global_name || m.user.username); setSearchResults([]) }}
+                          className="flex min-h-[48px] w-full items-center px-3 text-left text-[14px] font-semibold text-lv-text hover:bg-lv-card-hover">
+                          <span className="truncate">{m.user.global_name || m.user.username}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
-                  <div>
-                    <div className="font-bold text-white text-sm">
-                      {data.owner?.nickname_rp || data.owner?.username} {user.id === house.owner_id && <span className="text-discord-muted text-xs ml-1">(Vous)</span>}
-                    </div>
-                    <div className="text-xs text-discord-blurple font-medium uppercase">Propriétaire</div>
-                  </div>
                 </div>
+              )}
 
-                {/* Other Members */}
-                {members.map((m: any) => (
-                  <div key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-black/20 rounded-xl border border-white/5 gap-3">
-                    <div className="flex items-center gap-3">
-                      {m.user?.avatar_url ? (
-                        <>
-                          <img 
-                            src={m.user.avatar_url} 
-                            alt="" 
-                            className="w-10 h-10 rounded-full object-cover shrink-0" 
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none'
-                              e.currentTarget.nextElementSibling?.classList.remove('hidden')
-                            }}
-                          />
-                          <div className="hidden w-10 h-10 rounded-full bg-discord-dark flex items-center justify-center text-discord-muted font-bold shrink-0">
-                            {m.user?.username?.charAt(0)?.toUpperCase()}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="w-10 h-10 rounded-full bg-discord-dark flex items-center justify-center text-discord-muted font-bold shrink-0">
-                          {m.user?.username?.charAt(0)?.toUpperCase()}
-                        </div>
-                      )}
-                      <div>
-                        <div className="font-bold text-white text-sm break-all">{m.user?.nickname_rp || m.user?.username}</div>
-                        <div className="text-xs text-discord-muted font-medium uppercase flex items-center gap-2">
-                          {m.role} {m.status === 'pending' && <span className="text-discord-yellow text-[10px]">(En attente)</span>}
-                        </div>
-                      </div>
-                    </div>
-                    {user.id === house.owner_id && (
-                      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                        <div className="relative">
-                          <select 
-                            value={m.role} 
-                            onChange={(e) => updateMemberRole(m.id, e.target.value)}
-                            className="appearance-none bg-black/40 text-xs text-white pl-3 pr-8 py-1.5 rounded-lg border border-white/10 outline-none cursor-pointer hover:bg-white/5 transition-colors focus:border-discord-blurple focus:ring-1 focus:ring-discord-blurple"
-                          >
-                            <option value="enfant" className="bg-[#2B2D31]">Enfant</option>
-                            <option value="parent" className="bg-[#2B2D31]">Parent</option>
-                          </select>
-                          <ChevronDown className="w-3 h-3 text-discord-muted absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                        <button 
-                          onClick={() => kickMember(m.id)}
-                          className="p-1.5 rounded bg-discord-error/20 text-discord-error hover:bg-discord-error/40 transition-colors"
-                          title="Virer ce membre"
-                        >
-                          <XCircle className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )}
+              <ul className="space-y-1">
+                <li className="flex min-h-[56px] items-center gap-3 rounded-[14px] bg-[var(--lv-active)] px-3">
+                  <Avatar url={data.owner?.avatar_url} name={data.owner?.username} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-semibold text-lv-text">{data.owner?.nickname_rp || data.owner?.username}{isOwner && <span className="font-normal text-lv-muted"> (toi)</span>}</p>
+                    <p className="text-[12px] text-lv-accent">Propriétaire</p>
                   </div>
+                  <Papicon name="crown" size={18} className="text-lv-accent" />
+                </li>
+                {members.map((m: any) => (
+                  <li key={m.id} className="flex min-h-[56px] items-center gap-3 rounded-[14px] px-3">
+                    <Avatar url={m.user?.avatar_url} name={m.user?.username} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-semibold text-lv-text">{m.user?.nickname_rp || m.user?.username}</p>
+                      <p className="flex items-center gap-2 text-[12px] capitalize text-lv-muted">
+                        {m.role}{m.status === 'pending' && <Badge tone="warning">En attente</Badge>}
+                      </p>
+                    </div>
+                    {isOwner && (
+                      <>
+                        <select value={m.role} onChange={e => updateMemberRole(m.id, e.target.value)} aria-label={`Rôle de ${m.user?.username}`}
+                          className="h-10 rounded-[10px] border border-lv-line bg-[var(--lv-active)] px-2 text-[13px] text-lv-text">
+                          <option value="enfant">Enfant</option>
+                          <option value="parent">Parent</option>
+                        </select>
+                        <button onClick={() => kickMember(m.id)} aria-label={`Expulser ${m.user?.username}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative">
+                          <Papicon name="user-cross" size={18} />
+                        </button>
+                      </>
+                    )}
+                  </li>
                 ))}
-              </div>
-            </div>
-            
-            {/* Admin Settings Button */}
-            {user.id === house.owner_id && (
-              <button onClick={executeSell} className="w-full py-3 rounded-xl font-bold transition-colors bg-discord-error/20 text-discord-error hover:bg-discord-error/30 border border-discord-error/30">
-                Revendre la propriété
-              </button>
+              </ul>
+            </Card>
+
+            {isOwner && (
+              <button onClick={() => setSellConfirm(true)} className="btn btn-error w-full">Revendre la propriété</button>
             )}
           </div>
         </div>
 
-        {/* Modal Nouvelle Pièce */}
-        {roomModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-[#1e1f22] border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl animate-scaleIn">
-              <h3 className="text-xl font-black text-white mb-2">Nouvelle Pièce (500 €)</h3>
-              <p className="text-discord-muted mb-6 text-sm">Crée un nouveau salon Discord dans votre maison.</p>
-              
-              <div className="space-y-4 mb-6">
-                <div>
-                  <label className="text-xs font-bold text-discord-muted uppercase mb-1 block">Nom de la pièce</label>
-                  <input type="text" value={newRoomName} onChange={e => setNewRoomName(e.target.value)} className="glass-input" placeholder="Ex: salle-de-bain" />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-discord-muted uppercase mb-1 block">Type de salon</label>
-                  <select value={newRoomType} onChange={e => setNewRoomType(e.target.value as 'text'|'voice')} className="glass-input">
-                    <option value="text">Texte (Salon écrit)</option>
-                    <option value="voice">Vocal (Salon vocal)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex gap-4">
-                <button onClick={() => setRoomModal(false)} className="flex-1 py-2.5 rounded-xl font-bold text-white bg-white/5 hover:bg-white/10 transition-colors">
-                  Annuler
-                </button>
-                <button onClick={createRoom} disabled={buyingAction || !newRoomName} className="flex-1 py-2.5 rounded-xl font-bold text-white bg-discord-blurple hover:bg-discord-blurple/80 transition-colors disabled:opacity-50">
-                  {buyingAction ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : 'Construire'}
-                </button>
-              </div>
-            </div>
+        <Modal
+          open={roomModal}
+          onClose={() => setRoomModal(false)}
+          title="Nouvelle pièce · 500 €"
+          size="sm"
+          footer={<>
+            <button onClick={() => setRoomModal(false)} className="btn btn-ghost">Annuler</button>
+            <button onClick={createRoom} disabled={buyingAction || !newRoomName} className="btn btn-primary disabled:opacity-50">{buyingAction ? <Spinner /> : 'Construire'}</button>
+          </>}
+        >
+          <p className="mb-4 text-[14px] text-lv-muted">Crée un nouveau salon Discord dans ta maison.</p>
+          <div className="space-y-4">
+            <Field id="room-name" label="Nom de la pièce">
+              <input id="room-name" type="text" value={newRoomName} onChange={e => setNewRoomName(e.target.value)} className="lv-input" placeholder="ex. salle-de-bain" />
+            </Field>
+            <Field id="room-type" label="Type de salon">
+              <select id="room-type" value={newRoomType} onChange={e => setNewRoomType(e.target.value as 'text' | 'voice')} className="lv-input">
+                <option value="text">Salon écrit</option>
+                <option value="voice">Salon vocal</option>
+              </select>
+            </Field>
           </div>
-        )}
+        </Modal>
 
-        {/* Modal Boutique Meubles */}
-        {itemModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-[#1e1f22] border border-white/10 rounded-2xl p-6 max-w-lg w-full shadow-2xl animate-scaleIn">
-              <h3 className="text-xl font-black text-white mb-2">Boutique de Meubles</h3>
-              <p className="text-discord-muted mb-6 text-sm">Personnalisez votre intérieur. (100 € l'unité)</p>
-              
-              <div className="grid grid-cols-2 gap-4 mb-6">
-                {[
-                  { id: 'canape', label: 'Canapé', icon: '🛋️' },
-                  { id: 'lit', label: 'Lit Double', icon: '🛏️' },
-                  { id: 'tv', label: 'Télévision', icon: '📺' },
-                  { id: 'bureau', label: 'Bureau', icon: '🖥️' },
-                  { id: 'frigo', label: 'Frigo', icon: '❄️' },
-                  { id: 'four', label: 'Four', icon: '🍳' }
-                ].map(item => (
-                  <button key={item.id} onClick={() => buyItem(item.id)} disabled={buyingAction} className="p-4 bg-black/20 rounded-xl border border-white/5 hover:border-discord-blurple/50 hover:bg-white/5 transition-all flex flex-col items-center gap-2 group disabled:opacity-50">
-                    <div className="text-3xl group-hover:scale-110 transition-transform">{item.icon}</div>
-                    <div className="font-bold text-white">{item.label}</div>
-                    <div className="text-xs text-discord-success">100 €</div>
-                  </button>
-                ))}
-              </div>
+        <Modal open={itemModal} onClose={() => setItemModal(false)} title="Meubles · 100 € l’unité">
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {FURNITURE.map(item => (
+              <li key={item.id}>
+                <button onClick={() => buyItem(item.id)} disabled={buyingAction}
+                  className="lv-press flex w-full flex-col items-center gap-1 rounded-[16px] bg-[var(--lv-active)] p-4 hover:bg-lv-card-hover disabled:opacity-50">
+                  <span aria-hidden="true" className="text-[32px]">{item.icon}</span>
+                  <span className="text-[14px] font-semibold text-lv-text">{item.label}</span>
+                  <span className="text-[13px] tabular-nums text-lv-muted">{formatEuros(100)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
 
-              <button onClick={() => setItemModal(false)} className="w-full py-2.5 rounded-xl font-bold text-white bg-white/5 hover:bg-white/10 transition-colors">
-                Fermer
-              </button>
-            </div>
-          </div>
-        )}
+        <Modal
+          open={sellConfirm}
+          onClose={() => setSellConfirm(false)}
+          title="Revendre la propriété ?"
+          size="sm"
+          footer={<>
+            <button onClick={() => setSellConfirm(false)} className="btn btn-ghost">Annuler</button>
+            <button onClick={executeSell} className="btn btn-error">Revendre</button>
+          </>}
+        >
+          <p className="text-[15px] text-lv-text-2">Tu récupères la moitié du prix d’achat. Les pièces, les meubles et les salons Discord de la maison sont supprimés, et les membres perdent l’accès.</p>
+        </Modal>
       </div>
     )
   }
