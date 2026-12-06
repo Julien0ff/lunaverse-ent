@@ -4,11 +4,11 @@ import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
 import Image from 'next/image'
-import {
-  Globe, Send, MessageSquare, Heart, Bold, Italic,
-  Underline, Strikethrough, Code, Quote, Paperclip,
-  X, Film, Image as ImageIcon
-} from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
+import { renderMarkdown } from '@/lib/markdown'
 import clsx from 'clsx'
 
 interface Post {
@@ -39,26 +39,6 @@ interface Comment {
   }
 }
 
-/* ─── Discord-style markdown renderer ─────────────────────── */
-function renderMarkdown(text: string): string {
-  return text
-    // Bold: **text**
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    // Italic: *text* or _text_
-    .replace(/(?<!\*)\*(?!\*)(.*?)(?<!\*)\*(?!\*)/g, '<em>$1</em>')
-    .replace(/(?<!_)_(?!_)(.*?)(?<!_)_(?!_)/g, '<em>$1</em>')
-    // Underline: __text__
-    .replace(/__(.*?)__/g, '<u>$1</u>')
-    // Strikethrough: ~~text~~
-    .replace(/~~(.*?)~~/g, '<s>$1</s>')
-    // Inline code: `code`
-    .replace(/`([^`]+)`/g, '<code class="discord-code">$1</code>')
-    // Blockquote: > text
-    .replace(/^&gt;\s(.+)/gm, '<blockquote class="discord-quote">$1</blockquote>')
-    // Line breaks
-    .replace(/\n/g, '<br />')
-}
-
 /* ─── Format toolbar button ────────────────────────────────── */
 function ToolbarBtn({
   onClick, title, children, active = false
@@ -68,11 +48,10 @@ function ToolbarBtn({
       type="button"
       onClick={onClick}
       title={title}
+      aria-label={title}
       className={clsx(
-        'w-8 h-8 flex items-center justify-center rounded-lg transition-all text-sm',
-        active
-          ? 'bg-discord-blurple/30 text-discord-blurple'
-          : 'text-discord-muted hover:bg-white/8 hover:text-white'
+        'lv-press flex h-10 min-w-10 items-center justify-center rounded-[10px] px-2 text-[14px]',
+        active ? 'bg-[var(--lv-active)] text-lv-accent' : 'text-lv-muted hover:bg-lv-card-hover hover:text-lv-text'
       )}
     >
       {children}
@@ -302,87 +281,29 @@ export default function SocialPage() {
   const charCount = content.length
   const maxChars = 2000
 
-  return (
-    <div className="page-container">
-      {/* Header */}
-      <div className="animate-slideIn mb-8">
-        <h1 className="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-discord-blurple to-purple-500 tracking-tight flex items-center gap-3">
-          <Globe className="w-10 h-10 text-discord-blurple drop-shadow-md" />
-          {t('social_page.title')}
-        </h1>
-        <p className="text-discord-muted mt-2 font-medium max-w-2xl">
-          {t('social_page.subtitle')}
-        </p>
-      </div>
+  const avatar = (url: string | null | undefined) => url || 'https://cdn.discordapp.com/embed/avatars/0.png'
+  const myName = (profile as any)?.nickname_rp || profile?.username
 
-      {/* ── Post editor ──────────────────────────────────────── */}
-      <div className="glass-card animate-fadeIn space-y-4 p-5 shadow-lg shadow-black/20 border-white/10 hover:border-white/20 transition-colors">
-        {/* Author row */}
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title={t('social_page.title')} subtitle={t('social_page.subtitle')} />
+
+      {/* Composer */}
+      <section className="lv-rise mb-6 space-y-3 rounded-[var(--lv-r-card)] bg-lv-card p-4 md:p-5" style={{ '--i': 0 } as React.CSSProperties}>
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 relative rounded-full overflow-hidden ring-2 ring-discord-blurple/25 flex-shrink-0">
-            <Image
-              src={profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
-              alt={profile?.username || 'Moi'}
-              fill className="object-cover"
-            />
+          <Image src={avatar(profile?.avatar_url)} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold text-lv-text">{myName || 'Toi'}</p>
+            <p className="text-[12px] text-lv-muted">{t('social_page.share')}</p>
           </div>
-          <div>
-            <p className="text-sm font-bold text-white">{(profile as any)?.nickname_rp || profile?.username || 'Vous'}</p>
-            <p className="text-[11px] text-discord-muted">{t('social_page.share')}</p>
-          </div>
-          {/* Preview toggle */}
-          <button
-            onClick={() => setPreview(v => !v)}
-            className={clsx(
-              'ml-auto text-xs font-bold px-3 py-1.5 rounded-lg transition-all',
-              preview ? 'bg-discord-blurple/20 text-discord-blurple' : 'bg-white/5 text-discord-muted hover:text-white'
-            )}
-          >
+          <button onClick={() => setPreview(v => !v)} className="btn btn-ghost ml-auto !min-h-[40px] text-[13px]">
             {preview ? t('social_page.edit') : t('social_page.preview')}
           </button>
         </div>
 
-        {/* Formatting toolbar */}
-        {!preview && (
-          <div className="flex items-center gap-1 px-1 py-1.5 bg-white/3 border border-white/6 rounded-xl flex-wrap">
-            <ToolbarBtn onClick={() => insertMarkdown('**')} title="Gras (Ctrl+B)">
-              <Bold className="w-4 h-4" />
-            </ToolbarBtn>
-            <ToolbarBtn onClick={() => insertMarkdown('*')} title="Italique (Ctrl+I)">
-              <Italic className="w-4 h-4" />
-            </ToolbarBtn>
-            <ToolbarBtn onClick={() => insertMarkdown('__')} title="Souligné">
-              <Underline className="w-4 h-4" />
-            </ToolbarBtn>
-            <ToolbarBtn onClick={() => insertMarkdown('~~')} title="Barré">
-              <Strikethrough className="w-4 h-4" />
-            </ToolbarBtn>
-            <div className="w-px h-5 bg-white/10 mx-1" />
-            <ToolbarBtn onClick={() => insertMarkdown('`', '`')} title="Code en ligne">
-              <Code className="w-4 h-4" />
-            </ToolbarBtn>
-            <ToolbarBtn onClick={() => insertBlock('>')} title="Citation (blockquote)">
-              <Quote className="w-4 h-4" />
-            </ToolbarBtn>
-            <div className="w-px h-5 bg-white/10 mx-1" />
-            <ToolbarBtn onClick={() => fileInputRef.current?.click()} title="Pièce jointe">
-              <Paperclip className="w-4 h-4" />
-            </ToolbarBtn>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,video/*,audio/*,.pdf,.doc,.docx"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-          </div>
-        )}
-
-        {/* Editor / Preview */}
         {preview ? (
           <div
-            className="min-h-[100px] p-3 rounded-xl bg-white/3 border border-white/6 text-white text-sm leading-relaxed discord-content"
+            className="discord-content min-h-[110px] rounded-[14px] bg-[var(--lv-active)] p-3 text-[15px] leading-relaxed text-lv-text"
             dangerouslySetInnerHTML={{ __html: renderMarkdown(content || t('social_page.nothing_preview')) }}
           />
         ) : (
@@ -390,8 +311,9 @@ export default function SocialPage() {
             ref={textareaRef}
             value={content}
             onChange={e => setContent(e.target.value.slice(0, maxChars))}
-            placeholder={`Quoi de neuf${(profile as any)?.nickname_rp || profile?.username ? ', ' + ((profile as any)?.nickname_rp || profile?.username) : ''} ?`}
-            className="glass-input"
+            placeholder={`Quoi de neuf${myName ? ', ' + myName : ''} ?`}
+            aria-label="Nouvelle publication"
+            className="lv-input min-h-[110px] resize-y"
             rows={4}
             onKeyDown={e => {
               if (e.key === 'Enter' && e.ctrlKey) handlePost()
@@ -401,213 +323,134 @@ export default function SocialPage() {
           />
         )}
 
-        {/* Attachments preview */}
         {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-3 mt-2">
+          <div className="flex flex-wrap gap-2">
             {attachments.map((file, i) => (
-              <div key={i} className="relative group rounded-xl overflow-hidden border border-white/10 shadow-lg transition-transform hover:scale-105">
+              <div key={i} className="relative h-20 w-20 overflow-hidden rounded-[12px] bg-[var(--lv-active)]">
                 {file.type.startsWith('image') ? (
-                  <img src={URL.createObjectURL(file)} alt="preview" className="h-24 w-24 object-cover" />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={URL.createObjectURL(file)} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <div className="h-24 w-24 bg-white/5 flex flex-col justify-center items-center gap-2 text-xs text-discord-muted p-2">
-                    <Film className="w-6 h-6" />
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 p-1 text-[11px] text-lv-muted">
+                    <Papicon name="paper" size={20} />
                     <span className="w-full truncate text-center">{file.name}</span>
                   </div>
                 )}
-                <button onClick={() => removeAttachment(i)} className="absolute top-1 right-1 bg-black/60 hover:bg-discord-error backdrop-blur-sm rounded-full p-1 text-white opacity-0 group-hover:opacity-100 transition-all shadow-md">
-                  <X className="w-3.5 h-3.5" />
+                <button onClick={() => removeAttachment(i)} aria-label={`Retirer ${file.name}`}
+                  className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-[var(--lv-negative)]">
+                  <Papicon name="cross" size={14} />
                 </button>
               </div>
             ))}
           </div>
         )}
 
-        {/* Actions row */}
-        <div className="flex items-center justify-between">
-          <span className={clsx('text-xs font-mono', charCount > maxChars * 0.9 ? 'text-discord-warning' : 'text-discord-muted')}>
+        <div className="flex flex-wrap items-center gap-1 border-t border-lv-line pt-3">
+          {!preview && (
+            <>
+              <ToolbarBtn onClick={() => insertMarkdown('**')} title="Gras (Ctrl+B)"><b>G</b></ToolbarBtn>
+              <ToolbarBtn onClick={() => insertMarkdown('*')} title="Italique (Ctrl+I)"><i className="font-serif">I</i></ToolbarBtn>
+              <ToolbarBtn onClick={() => insertMarkdown('__')} title="Souligné"><u>S</u></ToolbarBtn>
+              <ToolbarBtn onClick={() => insertMarkdown('~~')} title="Barré"><s>B</s></ToolbarBtn>
+              <ToolbarBtn onClick={() => insertMarkdown('`', '`')} title="Code en ligne"><span className="font-mono text-[13px]">{'</>'}</span></ToolbarBtn>
+              <ToolbarBtn onClick={() => insertBlock('>')} title="Citation"><span className="text-[18px] leading-none">“</span></ToolbarBtn>
+              <ToolbarBtn onClick={() => fileInputRef.current?.click()} title="Ajouter une image"><Papicon name="gallery" size={18} /></ToolbarBtn>
+              <input ref={fileInputRef} type="file" multiple accept="image/*,video/*,audio/*,.pdf,.doc,.docx" className="hidden" onChange={handleFileChange} />
+            </>
+          )}
+          <span className={clsx('ml-auto text-[12px] tabular-nums', charCount > maxChars * 0.9 ? 'text-[#FEE75C]' : 'text-lv-muted')}>
             {charCount} / {maxChars}
           </span>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-discord-muted hidden sm:block">{t('social_page.ctrl_enter')}</span>
-            <button
-              onClick={handlePost}
-              disabled={!content.trim() || posting}
-              className="btn btn-primary px-5"
-              id="post-submit-btn"
-            >
-              {posting ? (
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                <><Send className="w-4 h-4" /> {t('social_page.publish')}</>
-              )}
-            </button>
-          </div>
+          <button onClick={handlePost} disabled={!content.trim() || posting} className="btn btn-primary ml-2" id="post-submit-btn" title={t('social_page.ctrl_enter')}>
+            {posting ? <Spinner /> : t('social_page.publish')}
+          </button>
         </div>
-      </div>
+      </section>
 
-      {/* ── Feed ─────────────────────────────────────────────── */}
-      <div className="space-y-4">
-        {loading && (
-          <div className="space-y-4">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="glass-card animate-pulse space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-white/8" />
-                  <div className="space-y-1.5">
-                    <div className="h-3 w-32 bg-white/8 rounded" />
-                    <div className="h-2.5 w-20 bg-white/8 rounded" />
+      {/* Feed */}
+      {loading ? (
+        <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[140px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : posts.length === 0 ? (
+        <div className="rounded-[var(--lv-r-card)] bg-lv-card px-6 py-12 text-center">
+          <Papicon name="text-bubble" size={32} className="mx-auto text-lv-muted" />
+          <p className="mt-3 text-[16px] font-bold text-lv-text">{t('social_page.no_posts')}</p>
+          <p className="mt-1 text-[14px] text-lv-muted">{t('social_page.be_first')}</p>
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {posts.map((post, i) => {
+            const open = commentingPostId === post.id
+            return (
+              <li key={post.id} className="lv-rise rounded-[var(--lv-r-card)] bg-lv-card p-4 md:p-5" style={{ '--i': Math.min(i + 1, 8) } as React.CSSProperties}>
+                <div className="mb-3 flex items-center gap-3">
+                  <Image src={avatar(post.expand.user.avatar_url)} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold text-lv-text">{(post.expand.user as any).rp_name || post.expand.user.username}</p>
+                    <p className="text-[12px] text-lv-muted">
+                      {new Date(post.created).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </p>
                   </div>
                 </div>
-                <div className="h-4 bg-white/8 rounded w-full" />
-                <div className="h-4 bg-white/8 rounded w-3/4" />
-              </div>
-            ))}
-          </div>
-        )}
 
-        {!loading && posts.length === 0 && (
-          <div className="text-center py-16 animate-fadeIn">
-            <div className="text-5xl mb-4">💬</div>
-            <p className="text-white font-bold">{t('social_page.no_posts')}</p>
-            <p className="text-discord-muted text-sm mt-1">{t('social_page.be_first')}</p>
-          </div>
-        )}
+                <div className="discord-content text-[15px] leading-relaxed text-lv-text [overflow-wrap:anywhere]" dangerouslySetInnerHTML={{ __html: renderMarkdown(post.content) }} />
 
-        {posts.map((post, i) => (
-          <div
-            key={post.id}
-            className="glass-card animate-fadeIn group hover:shadow-[0_8px_30px_rgba(88,101,242,0.15)] transition-all duration-300 hover:-translate-y-1 border border-white/5 hover:border-discord-blurple/30"
-            style={{ animationDelay: `${i * 50}ms` }}
-          >
-            {/* Post header */}
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 relative rounded-full overflow-hidden ring-2 ring-discord-blurple/20 flex-shrink-0">
-                <Image
-                  src={post.expand.user.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
-                  alt={post.expand.user.username}
-                  fill className="object-cover"
-                />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-white text-sm">{(post.expand.user as any).rp_name || post.expand.user.username}</p>
-                <p className="text-[11px] text-discord-muted">
-                  {new Date(post.created).toLocaleString('fr-FR', {
-                    day: 'numeric', month: 'short',
-                    hour: '2-digit', minute: '2-digit'
-                  })}
-                </p>
-              </div>
-            </div>
-
-            {/* Post content — rendered markdown */}
-            <div
-              className="text-white text-sm leading-relaxed discord-content mb-4"
-              dangerouslySetInnerHTML={{ __html: renderMarkdown(post.content) }}
-            />
-
-            {/* Post Image */}
-            {post.image_url && (
-              <div className="relative w-full aspect-video rounded-xl overflow-hidden mb-4 border border-white/10 group-hover:border-discord-blurple/30 transition-colors">
-                <Image
-                  src={post.image_url}
-                  alt="Post attachment"
-                  fill
-                  className="object-contain bg-black/20"
-                  unoptimized // Storage URLs might need this or proper domains in next.config
-                />
-              </div>
-            )}
-
-            {/* Like / Comment */}
-            <div className="flex items-center gap-4 pt-3 border-t border-white/6">
-              <button
-                onClick={() => handleLike(post.id)}
-                className={clsx(
-                  'flex items-center gap-1.5 text-sm font-semibold transition-all',
-                  post.is_liked ? 'text-pink-400' : 'text-discord-muted hover:text-pink-400'
+                {post.image_url && (
+                  <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-[16px] bg-black/30">
+                    <Image src={post.image_url} alt="Image de la publication" fill className="object-contain" unoptimized />
+                  </div>
                 )}
-              >
-                <Heart className={clsx('w-4 h-4 transition-transform', post.is_liked && 'fill-current scale-110')} />
-                {post.likes_count > 0 && <span>{post.likes_count}</span>}
-                J&apos;aime
-              </button>
-              <button 
-                onClick={() => toggleComments(post.id)}
-                className={clsx(
-                  "flex items-center gap-1.5 text-sm font-semibold transition-colors",
-                  commentingPostId === post.id ? "text-white" : "text-discord-muted hover:text-white"
-                )}
-              >
-                <MessageSquare className="w-4 h-4" />
-                {(post.comments_count ?? 0) > 0 && <span>{post.comments_count}</span>}
-                {t('social_page.comment')}
-              </button>
-            </div>
 
-            {/* Comments Section */}
-            {commentingPostId === post.id && (
-              <div className="mt-4 pt-4 border-t border-white/6 animate-fadeIn space-y-4">
-                {/* Comment list */}
-                <div className="space-y-4">
-                  {comments[post.id]?.map((comment) => (
-                    <div key={comment.id} className="flex gap-3">
-                      <div className="w-8 h-8 relative rounded-full overflow-hidden flex-shrink-0">
-                        <Image
-                          src={comment.expand.user.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
-                          alt={comment.expand.user.username}
-                          fill className="object-cover"
-                        />
-                      </div>
-                      <div className="flex-1 bg-white/5 rounded-2xl px-4 py-2 border border-white/5">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-bold text-white">{comment.expand.user.username}</span>
-                          <span className="text-[10px] text-discord-muted">
-                            {new Date(comment.created_at).toLocaleDateString()}
-                          </span>
+                <div className="mt-3 flex items-center gap-1 border-t border-lv-line pt-2">
+                  <button onClick={() => handleLike(post.id)} aria-pressed={post.is_liked}
+                    className={clsx('lv-press inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-[14px] font-semibold hover:bg-lv-card-hover',
+                      post.is_liked ? 'text-[#ff7aa8]' : 'text-lv-muted')}>
+                    <Papicon name="heart" size={18} /> {post.likes_count > 0 ? post.likes_count : ''} J’aime
+                  </button>
+                  <button onClick={() => toggleComments(post.id)} aria-expanded={open}
+                    className={clsx('lv-press inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-[14px] font-semibold hover:bg-lv-card-hover',
+                      open ? 'text-lv-text' : 'text-lv-muted')}>
+                    <Papicon name="text-bubble" size={18} /> {(post.comments_count ?? 0) > 0 ? post.comments_count : ''} {t('social_page.comment')}
+                  </button>
+                </div>
+
+                {open && (
+                  <div className="mt-2 space-y-3 border-t border-lv-line pt-3">
+                    {comments[post.id]?.map(comment => (
+                      <div key={comment.id} className="flex gap-2.5">
+                        <Image src={avatar(comment.expand.user.avatar_url)} alt="" width={32} height={32} className="h-8 w-8 flex-shrink-0 rounded-full object-cover" />
+                        <div className="min-w-0 flex-1 rounded-[14px] bg-[var(--lv-active)] px-3 py-2">
+                          <p className="flex items-baseline justify-between gap-2">
+                            <span className="truncate text-[13px] font-semibold text-lv-text">{comment.expand.user.username}</span>
+                            <span className="flex-shrink-0 text-[11px] text-lv-muted">{new Date(comment.created_at).toLocaleDateString('fr-FR')}</span>
+                          </p>
+                          <p className="mt-0.5 text-[14px] text-lv-text-2 [overflow-wrap:anywhere]">{comment.content}</p>
                         </div>
-                        <p className="text-sm text-discord-muted leading-relaxed">{comment.content}</p>
                       </div>
+                    ))}
+                    {(!comments[post.id] || comments[post.id].length === 0) && (
+                      <p className="py-1 text-center text-[13px] text-lv-muted">{t('social_page.no_comments')}</p>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={newComment}
+                        onChange={e => setNewComment(e.target.value)}
+                        placeholder={t('social_page.add_comment')}
+                        aria-label={t('social_page.add_comment')}
+                        className="lv-input"
+                        onKeyDown={e => { if (e.key === 'Enter') handleComment(post.id) }}
+                      />
+                      <button onClick={() => handleComment(post.id)} disabled={!newComment.trim()} aria-label="Envoyer le commentaire" className="btn btn-primary !px-3 disabled:opacity-50">
+                        <Papicon name="arrow-right-up" size={18} />
+                      </button>
                     </div>
-                  ))}
-                  {(!comments[post.id] || comments[post.id].length === 0) && (
-                    <p className="text-center text-xs text-discord-muted py-2 italic">{t('social_page.no_comments')}</p>
-                  )}
-                </div>
-
-                {/* Comment input */}
-                <div className="flex gap-3 items-center pt-2">
-                  <div className="w-8 h-8 relative rounded-full overflow-hidden flex-shrink-0">
-                    <Image
-                      src={profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
-                      alt="Moi"
-                      fill className="object-cover"
-                    />
                   </div>
-                  <div className="flex-1 relative">
-                    <input
-                      type="text"
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      placeholder={t('social_page.add_comment')}
-                      className="glass-input !py-2 !text-sm pr-10"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleComment(post.id)
-                      }}
-                    />
-                    <button 
-                      onClick={() => handleComment(post.id)}
-                      disabled={!newComment.trim()}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-discord-blurple hover:text-white disabled:opacity-50 transition-colors"
-                    >
-                      <Send className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
