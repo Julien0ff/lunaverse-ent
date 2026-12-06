@@ -149,7 +149,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
                 <main
                     className={clsx(
-                        "md:ml-[240px] md:p-3 min-w-0 overflow-x-hidden",
+                        "md:ml-[240px] md:p-3 min-w-0 overflow-x-clip",
                         isMessages ? "h-[calc(100dvh-var(--lv-tabbar))] md:h-screen" : "min-h-[100dvh] pb-[var(--lv-tabbar)] md:pb-3"
                     )}
                 >

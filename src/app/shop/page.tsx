@@ -216,7 +216,7 @@ export default function ShopPage() {
   const inCart = (id: string) => cart.find(c => c.id === id)?.quantity ?? 0
 
   const cartBody = (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       {cartEmpty ? (
         <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
           <Papicon name="card" size={32} className="text-lv-muted" />
@@ -296,7 +296,7 @@ export default function ShopPage() {
       />
 
       {activeTab === 'shop' ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0">
             <div className="mb-4 space-y-3">
               <div className="relative">
@@ -314,7 +314,7 @@ export default function ShopPage() {
             </div>
 
             {loading ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
                 {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-[200px] rounded-[var(--lv-r-card)]" />)}
               </div>
             ) : filtered.length === 0 ? (
@@ -324,7 +324,7 @@ export default function ShopPage() {
                 {items.length > 0 && <p className="mt-1 text-[14px] text-lv-muted">{t('shop_page.no_match')}</p>}
               </div>
             ) : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
                 {filtered.map((item, i) => {
                   const qty = inCart(item.id)
                   const tooExpensive = item.price > balance
@@ -353,7 +353,7 @@ export default function ShopPage() {
             )}
           </div>
 
-          <aside className="hidden rounded-[var(--lv-r-card)] bg-lv-card p-4 lg:sticky lg:top-2 lg:block lg:max-h-[calc(100dvh-40px)]">
+          <aside className="hidden flex-col rounded-[var(--lv-r-card)] bg-lv-card p-4 lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100dvh-48px)]">
             <h2 className="mb-3 flex items-center gap-2 px-1 text-[16px] font-bold text-lv-text">
               {t('shop_page.your_cart')} {cartCount > 0 && <span className="text-lv-muted">· {cartCount}</span>}
             </h2>
@@ -368,7 +368,7 @@ export default function ShopPage() {
           <button onClick={() => setActiveTab('shop')} className="btn btn-primary mt-5">{t('shop_page.go_to_shop')}</button>
         </div>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,170px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
           {inventory.map((item, i) => {
             const isDrink = ['drink', 'drinks', 'beer', 'alcohol'].includes(item.category?.toLowerCase())
             const liters = isDrink ? (item.count * 0.33).toFixed(2) + ' L' : null

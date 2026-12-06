@@ -10,7 +10,6 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Spinner } from '@/components/ui/Spinner'
 import { renderMarkdown } from '@/lib/markdown'
 import clsx from 'clsx'
-import { renderMarkdown } from '@/lib/markdown'
 
 interface Post {
   id: string
@@ -292,7 +291,7 @@ export default function SocialPage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
 
       {/* Composer */}
-      <section className="lv-rise space-y-3 rounded-[var(--lv-r-card)] bg-lv-card p-4 md:p-5 xl:sticky xl:top-2 xl:order-2" style={{ '--i': 0 } as React.CSSProperties}>
+      <section className="lv-rise space-y-3 rounded-[var(--lv-r-card)] bg-lv-card p-4 md:p-5 xl:sticky xl:top-6 xl:order-2" style={{ '--i': 0 } as React.CSSProperties}>
         <div className="flex items-center gap-3">
           <Image src={avatar(profile?.avatar_url)} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
           <div className="min-w-0">
