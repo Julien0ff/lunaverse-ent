@@ -42,3 +42,5 @@ next-env.d.ts
 supabase/.branches/
 supabase/config.toml
 .superpowers/
+tsconfig.tsbuildinfo
+*.log
