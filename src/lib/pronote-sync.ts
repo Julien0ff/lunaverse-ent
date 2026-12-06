@@ -182,6 +182,25 @@ export async function pairPronoteWithQr({ qr, pin }: { qr: string | any; pin: st
     })
   } catch (err: any) {
     console.error('[Pronote] pairPronoteWithQr error details:', err)
+    // Diagnostic without secrets (no token, no PIN): what Pronote answered.
+    const ident: any = (session as any).identData || {}
+    const auth: any = (session as any).authData || {}
+    console.error('[Pronote] pair diagnostic:', JSON.stringify({
+      pronoteVersion: (session as any).instance?.version,
+      accountKind: (session as any).information?.accountKind,
+      qrHost: (() => { try { return new URL(qrObj.url).host } catch { return null } })(),
+      qrPath: (() => { try { return new URL(qrObj.url).pathname } catch { return null } })(),
+      pinTypedMatched: Boolean(pinResolved && pinResolved.pin === pin.trim()),
+      pinFoundByScan: Boolean(pinResolved && pinResolved.pin !== pin.trim()),
+      usernameLength: pinResolved?.username?.length ?? null,
+      identifyKeys: Object.keys(ident),
+      modeCompLog: ident.modeCompLog, modeCompMdp: ident.modeCompMdp,
+      hasAlea: typeof ident.alea === 'string' && ident.alea.length > 0,
+      challengeLength: typeof ident.challenge === 'string' ? ident.challenge.length : null,
+      identLogin: typeof ident.login === 'string' ? ident.login.length : null,
+      authKeys: Object.keys(auth),
+      acces: auth.Acces, accesMessage: auth.AccesMessage,
+    }))
     if (err?.name === 'BadCredentialsError') {
       throw new Error(
         `Échec d'authentification Pronote pour "${effectiveUsername}" (code PIN: ${effectivePin}). Le jeton du QR Code a expiré (validité 10 min) ou a été invalidé. Veuillez fermer la fenêtre du QR Code sur Pronote, en générer un nouveau et réappairer immédiatement.`
