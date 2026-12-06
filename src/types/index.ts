@@ -17,9 +17,6 @@ export interface Profile {
   hygiene:  number; // 0-100, hygiène
   alcohol:  number; // 0-100, alcoolémie
   nickname_rp: string | null;
-  // Dating fields
-  dating_photo_url: string | null;
-  dating_bio: string | null;
 }
 
 export interface Role {

@@ -897,19 +897,6 @@ client.on('ready', async () => {
         else if (embed && tx.from_user_id && tx.type === 'tax') await sendDM(tx.from_user_id, embed)
       } catch (err) { console.error('tx relay fail', err) }
     })
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'dating_swipes' }, async (payload: any) => {
-      try {
-        const swipe = payload.new
-        if (!swipe.liked) return
-        const { data: mutual } = await supabase.from('dating_swipes').select('id').eq('swiper_id', swipe.swiped_id).eq('swiped_id', swipe.swiper_id).eq('liked', true).single()
-        if (mutual) {
-          const embed = new EmbedBuilder().setTitle('💘 Nouveau Match !').setColor(0xFF69B4)
-            .setDescription('C\'est un match ! Vous et un autre utilisateur vous plaisez mutuellement.')
-          await sendDM(swipe.swiper_id, embed)
-          await sendDM(swipe.swiped_id, embed)
-        }
-      } catch (err) { console.error('dating relay fail', err) }
-    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'canteen_menus' }, async () => {
       try { await updateCanteenMenuMessage() } catch (err) { console.error('canteen sync fail', err) }
     })

@@ -149,7 +149,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 >
                     <div className={clsx(
                         pathname === '/messages' ? "w-full h-full" : 
-                        ['/dating', '/impots', '/casino'].some(p => pathname.startsWith(p)) ? "w-full max-w-7xl mx-auto px-0 sm:px-4 md:px-8 py-0 md:py-8" : 
+                        ['/impots', '/casino'].some(p => pathname.startsWith(p)) ? "w-full max-w-7xl mx-auto px-0 sm:px-4 md:px-8 py-0 md:py-8" : 
                         "max-w-7xl mx-auto px-4 md:px-8 py-6 md:py-8"
                     )}>
                         {children}

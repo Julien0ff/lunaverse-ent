@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext'
 import {
   LayoutDashboard, Wallet, Globe, Dices,
   ShoppingCart, Shield, LogOut, Moon, Settings,
-  ChevronRight, User, BookOpen, ExternalLink, MessageCircle, Heart, Utensils, Landmark, Menu, X, ShoppingBag, Calendar, Home,
+  ChevronRight, User, BookOpen, ExternalLink, MessageCircle, Utensils, Landmark, Menu, X, ShoppingBag, Calendar, Home,
   Users, UserPlus, GraduationCap, Award, Megaphone, Bell, Library, ClipboardList
 } from 'lucide-react'
 import clsx from 'clsx'
@@ -37,7 +37,6 @@ const CATEGORIES = [
     items: [
       { href: '/social', icon: Globe, labelKey: 'nav.social', emoji: '🌐' },
       { href: '/messages', icon: MessageCircle, labelKey: 'nav.messages', emoji: '💬' },
-      { href: '/dating', icon: Heart, labelKey: 'nav.dating', emoji: '💖' },
       { href: '/shop', icon: ShoppingCart, labelKey: 'nav.shop', emoji: '🛒' }
     ]
   },

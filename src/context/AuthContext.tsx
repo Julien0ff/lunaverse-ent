@@ -20,9 +20,6 @@ interface Profile {
   hygiene?: number
   alcohol?: number
   nickname_rp?: string | null
-  // Dating
-  dating_photo_url?: string | null
-  dating_bio?: string | null
   // Cantine
   canteen_subscription?: string
   canteen_subscription_end?: string

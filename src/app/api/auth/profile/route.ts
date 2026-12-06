@@ -53,27 +53,3 @@ export async function POST() {
         return NextResponse.json({ error: err.message }, { status: 500 })
     }
 }
-
-// PATCH — update own profile fields (dating_bio, dating_photo_url)
-export async function PATCH(request: NextRequest) {
-    try {
-        const supabase = createSupabaseServer()
-        const { data: { user }, error: authError } = await supabase.auth.getUser()
-        if (authError || !user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 })
-
-        const body = await request.json()
-        const ALLOWED = ['dating_photo_url', 'dating_bio', 'dating_photos']
-        const payload: Record<string, any> = {}
-        for (const key of ALLOWED) {
-            if (key in body) payload[key] = body[key] ?? null
-        }
-        if (Object.keys(payload).length === 0)
-            return NextResponse.json({ error: 'Aucun champ valide' }, { status: 400 })
-
-        const { error } = await supabase.from('profiles').update(payload).eq('id', user.id)
-        if (error) throw error
-        return NextResponse.json({ success: true })
-    } catch (err: any) {
-        return NextResponse.json({ error: err.message }, { status: 500 })
-    }
-}
