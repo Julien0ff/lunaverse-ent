@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import Image from 'next/image'
-import { Search, Loader2, User, Activity, AlertCircle, Download, ShieldCheck, HeartPulse, Trash2 } from 'lucide-react'
+import { Search, Loader2, User, Activity, AlertCircle, Download, ShieldCheck, HeartPulse, Trash2, Crown, ShieldOff } from 'lucide-react'
 import clsx from 'clsx'
 
 interface AdminUser {
@@ -22,6 +22,10 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [adminInfo, setAdminInfo] = useState<{ canManage: boolean; adminUserIds: string[]; superAdminDiscordIds: string[] }>({ canManage: false, adminUserIds: [], superAdminDiscordIds: [] })
+  const [adminFilter, setAdminFilter] = useState(false)
+  const [adminTarget, setAdminTarget] = useState<{ user: AdminUser; makeAdmin: boolean } | null>(null)
+  const [adminSaving, setAdminSaving] = useState(false)
 
   useEffect(() => {
     loadUsers()
@@ -35,6 +39,8 @@ export default function AdminUsersPage() {
         const data = await r.json()
         setUsers(data.users || [])
       }
+      const a = await fetch('/api/admin/admins')
+      if (a.ok) setAdminInfo(await a.json())
     } catch (e) {
       console.error(e)
     } finally {
@@ -77,6 +83,33 @@ export default function AdminUsersPage() {
     }
   }
 
+  const isSuperAdmin = (u: AdminUser) => adminInfo.superAdminDiscordIds.includes(u.discord_id)
+  const isUserAdmin = (u: AdminUser) => isSuperAdmin(u) || adminInfo.adminUserIds.includes(u.id)
+
+  const confirmAdminChange = async () => {
+    if (!adminTarget) return
+    const { user: target, makeAdmin } = adminTarget
+    setAdminSaving(true)
+    try {
+      const res = makeAdmin
+        ? await fetch('/api/admin/admins', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: target.id }) })
+        : await fetch(`/api/admin/admins?userId=${target.id}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        alert(data.error || 'Erreur serveur')
+        return
+      }
+      if (data.warning) alert(data.warning)
+      setAdminTarget(null)
+      await loadUsers()
+    } catch (e) {
+      console.error(e)
+      alert('Erreur réseau')
+    } finally {
+      setAdminSaving(false)
+    }
+  }
+
   const handleDownloadPfp = async (e: React.MouseEvent, url: string, username: string) => {
     e.stopPropagation()
     try {
@@ -96,7 +129,7 @@ export default function AdminUsersPage() {
     }
   }
 
-  const filteredUsers = users.filter(u =>
+  const filteredUsers = users.filter(u => !adminFilter || isUserAdmin(u)).filter(u =>
     u.username.toLowerCase().includes(search.toLowerCase()) ||
     (u.nickname_rp && u.nickname_rp.toLowerCase().includes(search.toLowerCase())) ||
     u.discord_id.includes(search)
@@ -121,6 +154,17 @@ export default function AdminUsersPage() {
             </div>
           </div>
           
+          <div className="flex items-center gap-3 w-full md:w-auto">
+          <button
+            onClick={() => setAdminFilter(f => !f)}
+            className={clsx(
+              "flex items-center gap-2 px-4 py-3 rounded-2xl text-xs font-black uppercase tracking-widest border transition-all flex-shrink-0",
+              adminFilter ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : "bg-black/50 text-discord-muted border-white/10 hover:text-white"
+            )}
+            title="Afficher uniquement les administrateurs"
+          >
+            <Crown className="w-4 h-4" /> Admins
+          </button>
           <div className="flex items-center w-full md:w-auto bg-black/50 border border-white/10 rounded-2xl p-2 shadow-inner focus-within:border-discord-blurple/50 focus-within:ring-1 focus-within:ring-discord-blurple/50 transition-all">
             <Search className="w-5 h-5 text-discord-muted ml-3 flex-shrink-0" />
             <input
@@ -133,6 +177,7 @@ export default function AdminUsersPage() {
             <div className="bg-white/5 text-xs font-bold px-2 py-1 rounded-lg text-discord-muted ml-2">
               {filteredUsers.length}
             </div>
+          </div>
           </div>
         </div>
       </div>
@@ -232,6 +277,25 @@ export default function AdminUsersPage() {
                       </div>
                     </td>
                     <td className="py-4 px-6 text-right">
+                      <div className="inline-flex items-center gap-2">
+                      {isSuperAdmin(u) ? (
+                        <span className="text-[10px] uppercase font-black tracking-widest px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30" title="Défini par ADMIN_DISCORD_IDS">
+                          Super admin
+                        </span>
+                      ) : adminInfo.canManage && (
+                        <button
+                          onClick={() => setAdminTarget({ user: u, makeAdmin: !isUserAdmin(u) })}
+                          className={clsx(
+                            "p-2 rounded-xl bg-white/5 transition-all",
+                            isUserAdmin(u)
+                              ? "text-amber-300 hover:bg-discord-error/20 hover:text-discord-error"
+                              : "text-discord-muted hover:bg-amber-500/20 hover:text-amber-300"
+                          )}
+                          title={isUserAdmin(u) ? 'Retirer des administrateurs' : 'Promouvoir administrateur'}
+                        >
+                          {isUserAdmin(u) ? <ShieldOff className="w-5 h-5" /> : <Crown className="w-5 h-5" />}
+                        </button>
+                      )}
                       <button
                         onClick={() => setDeleteTarget(u)}
                         className="p-2 rounded-xl bg-white/5 hover:bg-discord-error/20 text-discord-muted hover:text-discord-error transition-all"
@@ -239,6 +303,7 @@ export default function AdminUsersPage() {
                       >
                         <Trash2 className="w-5 h-5" />
                       </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -248,6 +313,41 @@ export default function AdminUsersPage() {
         </div>
       </div>
     </div>
+
+      {/* Admin Change Confirmation Modal */}
+      {adminTarget && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-[#2B2D31] rounded-2xl w-full max-w-md p-6 shadow-2xl border border-amber-500/20">
+            <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+              {adminTarget.makeAdmin ? <Crown className="w-6 h-6 text-amber-300" /> : <ShieldOff className="w-6 h-6 text-discord-error" />}
+              {adminTarget.makeAdmin ? 'Promouvoir administrateur' : 'Retirer des administrateurs'}
+            </h3>
+            <p className="text-discord-muted mb-6">
+              {adminTarget.makeAdmin
+                ? <>Donner les droits d'administration de l'ENT à <span className="text-white font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi attribué.</>
+                : <>Retirer les droits d'administration à <span className="text-white font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi retiré.</>}
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setAdminTarget(null)}
+                className="px-4 py-2 rounded-xl text-white font-bold hover:bg-white/5 transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={confirmAdminChange}
+                disabled={adminSaving}
+                className={clsx(
+                  "px-6 py-2 rounded-xl text-white font-bold transition-all disabled:opacity-50",
+                  adminTarget.makeAdmin ? "bg-amber-600 hover:bg-amber-500" : "bg-discord-error hover:bg-discord-error/80"
+                )}
+              >
+                {adminSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirmer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
