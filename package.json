@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "bot": "npx --yes tsx src/lib/discord-bot.ts",
+    "bot": "npx --yes tsx src/bot/index.ts",
     "seed": "npx --yes tsx scripts/seed.ts",
     "test": "vitest run --project unit --passWithNoTests",
     "test:db": "vitest run --project db"
