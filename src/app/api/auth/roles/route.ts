@@ -1,6 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
+import { syncRolesFromDiscord } from '@/lib/discord-role-sync'
 
 /**
  * GET /api/auth/roles
@@ -52,51 +53,14 @@ export async function GET(request: Request) {
             console.log(`[ROLES] ⚠️ No profile found in DB for user ${userId}`)
         }
 
-        // --- Auto-Sync Fallback if 0 roles ---
-        if (roles.length === 0 && profile?.discord_id && process.env.DISCORD_BOT_TOKEN) {
-            try {
-                console.log('[ROLES] 0 roles found. Attempting Discord API fallback sync...');
-                // 1. Get bot's guilds
-                const guildsRes = await fetch('https://discord.com/api/v10/users/@me/guilds', {
-                    headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}` }
-                });
-                
-                if (guildsRes.ok) {
-                    const guilds = await guildsRes.json();
-                    if (guilds.length > 0) {
-                        const guildId = guilds[0].id;
-                        // 2. Fetch member from guild
-                        const memberRes = await fetch(`https://discord.com/api/v10/guilds/${guildId}/members/${profile.discord_id}`, {
-                            headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}` }
-                        });
-                        
-                        if (memberRes.ok) {
-                            const member = await memberRes.json();
-                            const memberRoles: string[] = member.roles || [];
-                            
-                            // 3. Sync these roles with our DB
-                            const { data: dbRoles } = await admin.from('roles').select('id, name, discord_role_id, can_connect, color');
-                            if (dbRoles) {
-                                for (const dbRole of dbRoles) {
-                                    if (dbRole.discord_role_id && memberRoles.includes(dbRole.discord_role_id)) {
-                                        await admin.from('user_roles').upsert(
-                                            { user_id: userId, role_id: dbRole.id },
-                                            { onConflict: 'user_id,role_id' }
-                                        );
-                                        // Avoid duplicate if it was already added (e.g. admin)
-                                        if (!roles.some(r => r.id === dbRole.id)) {
-                                            roles.push(dbRole);
-                                        }
-                                    }
-                                }
-                            }
-                            console.log(`[ROLES] Fallback sync completed. Roles: ${roles.map(r => r.name).join(', ') || 'none'}`);
-                        }
-                    }
-                }
-            } catch (syncErr) {
-                console.error('[ROLES] Fallback sync error:', syncErr);
+        // --- New member: no role grants access yet → read their roles on Discord now ---
+        // (otherwise a new student with the role is refused until the bot resyncs)
+        if (!roles.some((r: any) => r.can_connect) && profile?.discord_id) {
+            const synced = await syncRolesFromDiscord(admin, userId, profile.discord_id)
+            for (const role of synced) {
+                if (!roles.some((r: any) => r.id === role.id)) roles.push(role)
             }
+            console.log(`[ROLES] Discord sync: ${synced.map(r => r.name).join(', ') || 'no matching role'}`)
         }
 
         console.log(`[ROLES] Returning ${roles.length} role(s) total: ${roles.map((r: any) => r.name).join(', ') || 'none'}`)

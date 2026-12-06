@@ -1,7 +1,7 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
-import { debit, moneyErrorResponse } from '@/lib/money'
+import { credit, debit, moneyErrorResponse } from '@/lib/money'
 
 const ITEM_PRICE = 100
 
@@ -37,7 +37,11 @@ export async function POST(req: Request) {
       item_id
     })
 
-    if (insertError) throw insertError
+    if (insertError) {
+      // Paid but nothing delivered: give the money back.
+      await credit(user.id, ITEM_PRICE, 'house', 'Remboursement équipement maison')
+      throw insertError
+    }
 
     return NextResponse.json({ success: true })
   } catch (err: any) {

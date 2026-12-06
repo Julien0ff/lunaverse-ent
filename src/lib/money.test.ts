@@ -69,6 +69,10 @@ describe('moneyErrorResponse', () => {
     expect(await res.json()).toEqual({ error: 'Déjà récupéré, reviens plus tard.' })
   })
 
+  it('says "Profil introuvable." for a missing profile (not only recipients)', () => {
+    expect(new MoneyError('PROFILE_NOT_FOUND').userMessage).toBe('Profil introuvable.')
+  })
+
   it('returns null for other errors', () => {
     expect(moneyErrorResponse(new Error('boom'))).toBeNull()
   })

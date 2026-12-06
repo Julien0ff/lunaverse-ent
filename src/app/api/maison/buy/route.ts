@@ -2,7 +2,7 @@ import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
 import { credit, debit, moneyErrorResponse } from '@/lib/money'
-import { createHouseDiscordChannels } from '@/lib/discord-api'
+import { createHouseDiscordChannels, deleteDiscordChannel } from '@/lib/discord-api'
 
 const PRICES = {
   'Appartement': 5000,
@@ -59,8 +59,17 @@ export async function POST(req: Request) {
     }).select().single()
     
     if (houseError) {
-      // The purchase failed after payment: give the money back.
+      // The purchase failed after payment: remove the Discord channels and give the money back.
+      if (channels) {
+        for (const id of [channels.textChannelId, channels.voiceChannelId, channels.categoryId]) {
+          if (id) await deleteDiscordChannel(id)
+        }
+      }
       await credit(user.id, price, 'house', `Remboursement achat logement : ${type}`)
+      // One house per owner (unique index): a second parallel purchase lands here.
+      if ((houseError as any).code === '23505') {
+        return NextResponse.json({ error: 'Vous possédez déjà une maison.' }, { status: 400 })
+      }
       throw houseError
     }
 

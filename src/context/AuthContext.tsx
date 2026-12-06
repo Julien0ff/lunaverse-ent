@@ -118,15 +118,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 2. Fetch roles — query Supabase directly (client has valid session, no cookie issues)
+      // 2. Fetch roles from the server: it also syncs them from Discord when the
+      //    user has no access role yet (new student), so no bot restart is needed.
       let resolvedRoles: Role[] = []
       try {
-        const { data: userRoles } = await supabase
-          .from('user_roles')
-          .select('role:roles (*)')
-          .eq('user_id', currentUser.id)
-
-        resolvedRoles = (userRoles || []).map((ur: any) => ur.role).filter(Boolean)
+        const rolesRes = await fetch('/api/auth/roles', { credentials: 'include', cache: 'no-store' })
+        if (rolesRes.ok) {
+          resolvedRoles = ((await rolesRes.json()).roles || []) as Role[]
+        } else {
+          const { data: userRoles } = await supabase
+            .from('user_roles')
+            .select('role:roles (*)')
+            .eq('user_id', currentUser.id)
+          resolvedRoles = (userRoles || []).map((ur: any) => ur.role).filter(Boolean)
+        }
 
         // Super admin injection
         const superAdminIds = (process.env.NEXT_PUBLIC_ADMIN_DISCORD_IDS || '').split(',').map(s => s.trim()).filter(Boolean)

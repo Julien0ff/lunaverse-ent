@@ -1,8 +1,8 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { NextResponse } from 'next/server'
-import { debit, moneyErrorResponse } from '@/lib/money'
-import { createHouseDiscordRoom } from '@/lib/discord-api'
+import { credit, debit, moneyErrorResponse } from '@/lib/money'
+import { createHouseDiscordRoom, deleteDiscordChannel } from '@/lib/discord-api'
 
 const ROOM_PRICE = 500
 
@@ -53,7 +53,12 @@ export async function POST(req: Request) {
       discord_channel_id
     })
 
-    if (insertError) throw insertError
+    if (insertError) {
+      // Paid but nothing delivered: remove the channel and give the money back.
+      if (discord_channel_id) await deleteDiscordChannel(discord_channel_id)
+      await credit(user.id, ROOM_PRICE, 'house', `Remboursement pièce : ${name}`)
+      throw insertError
+    }
 
     return NextResponse.json({ success: true })
   } catch (err: any) {

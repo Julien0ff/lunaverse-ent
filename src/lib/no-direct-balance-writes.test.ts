@@ -28,7 +28,7 @@ describe('money invariants', () => {
       const rel = path.relative(SRC, file)
       if (ALLOWED.has(rel)) continue
       const text = readFileSync(file, 'utf8')
-      for (const m of text.matchAll(WRITE)) {
+      for (const m of Array.from(text.matchAll(WRITE))) {
         const line = text.slice(0, m.index).split('\n').length
         offenders.push(`${rel}:${line}`)
       }

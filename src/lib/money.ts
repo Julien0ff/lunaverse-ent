@@ -19,7 +19,7 @@ export type MoneyErrorCode =
 const ERRORS: Record<MoneyErrorCode, { status: number; message: string }> = {
   INVALID_AMOUNT: { status: 400, message: 'Montant invalide.' },
   INSUFFICIENT_FUNDS: { status: 400, message: 'Solde insuffisant.' },
-  PROFILE_NOT_FOUND: { status: 404, message: 'Destinataire introuvable.' },
+  PROFILE_NOT_FOUND: { status: 404, message: 'Profil introuvable.' },
   SELF_TRANSFER: { status: 400, message: "Tu ne peux pas t'envoyer de l'argent à toi-même." },
   ALREADY_CLAIMED: { status: 409, message: 'Déjà récupéré, reviens plus tard.' },
   INVALID_KIND: { status: 500, message: 'Opération invalide.' },

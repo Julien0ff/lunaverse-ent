@@ -1,5 +1,5 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
-import { credit, debit } from '@/lib/money'
+import { credit, debit, moneyErrorResponse } from '@/lib/money'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
 import { requireAdmin } from '@/lib/auth-server'
 import { NextRequest, NextResponse } from 'next/server'
@@ -62,18 +62,28 @@ export async function POST(request: NextRequest) {
       .select('id')
     if (!claimed || claimed.length === 0) return NextResponse.json({ error: 'Déclaration déjà traitée' }, { status: 400 })
 
-    if (action === 'accept') {
-      await credit(declaration.user_id, Number(declaration.amount), 'declaration',
-        `Blanchiment d'argent accepté : ${declaration.reason}`)
-    } else if (hasPenalty) {
-      // Refuse: money was already taken from the dirty balance; the fine may go negative.
-      const fineAmount = Math.max(50, Math.floor(declaration.amount * 0.2)) // 20% fine, min 50
-      await debit(declaration.user_id, fineAmount, 'tax',
-        `Pénalité fiscale suite à déclaration refusée (${declaration.reason})`, { allowNegative: true })
+    try {
+      if (action === 'accept') {
+        await credit(declaration.user_id, Number(declaration.amount), 'declaration',
+          `Blanchiment d'argent accepté : ${declaration.reason}`)
+      } else if (hasPenalty) {
+        // Refuse: money was already taken from the dirty balance; the fine may go negative.
+        const fineAmount = Math.max(50, Math.floor(declaration.amount * 0.2)) // 20% fine, min 50
+        await debit(declaration.user_id, fineAmount, 'tax',
+          `Pénalité fiscale suite à déclaration refusée (${declaration.reason})`, { allowNegative: true })
+      }
+    } catch (e) {
+      // The money did not move: put the declaration back so it can be processed again.
+      await admin.from('declarations')
+        .update({ status: 'pending', has_penalty: false, processed_at: null })
+        .eq('id', declarationId)
+      throw e
     }
 
     return NextResponse.json({ success: true })
   } catch (error: any) {
+    const moneyRes = moneyErrorResponse(error)
+    if (moneyRes) return moneyRes
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }
