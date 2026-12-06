@@ -2,6 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
+import { Tabs } from '@/components/ui/Tabs'
+import { formatEuros } from '@/lib/format'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 import Image from 'next/image'
@@ -81,185 +89,113 @@ export default function AdminShopPage() {
     }
   }
 
+  const [aiRole, setAiRole] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const TYPE_LABEL: Record<string, string> = { item: 'Objet', food: 'Nourriture', role: 'Grade' }
+
+  const generateWithAi = async () => {
+    if (!editingItem) return
+    setAiLoading(true)
+    try {
+      const res = await fetch('/api/admin/shop/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetRole: aiRole || 'Élève' }),
+      })
+      const data = await res.json()
+      if (data.name) {
+        setEditingItem({ ...editingItem, name: data.name, description: data.description || '', price: data.price || 0, type: data.type || 'item' })
+      } else {
+        alert(data.error || 'Erreur lors de la génération')
+      }
+    } catch {
+      alert('Erreur réseau')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   return (
-    <>
-    <div className="space-y-8 lv-rise max-w-6xl">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <div>
-          <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Gestion de la Boutique
-          </h1>
-          <p className="text-lv-muted mt-2">Créez ou modifiez les objets en vente sur le serveur.</p>
-        </div>
-        <button 
-          onClick={() => setEditingItem({ type: 'item', price: 0, name: '', description: '' })}
-          className="btn btn-primary"
-        >
-          <Papicon name="plus" size={20} /> Ajouter un objet
-        </button>
-      </div>
-
+    <div>
+      <PageHeader
+        title="Boutique"
+        subtitle="Objets en vente sur le serveur."
+        actions={<button onClick={() => setEditingItem({ type: 'item', price: 0, name: '', description: '' })} className="btn btn-primary"><Papicon name="plus" size={18} /> Ajouter un objet</button>}
+      />
       {loading ? (
-        <div className="flex justify-center py-20"><Spinner className="text-lv-accent" /></div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[200px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : items.length === 0 ? (
+        <EmptyBlock icon="card" title="Aucun objet en vente" />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {items.map(item => (
-            <div key={item.id} className="glass-card relative group hover:border-lv-line transition-colors">
-              <div className="flex justify-between items-start mb-4">
-                <div className="w-16 h-16 rounded-xl bg-lv-bg/60 overflow-hidden border border-lv-line flex items-center justify-center">
-                  {item.image_url ? (
-                    <Image src={item.image_url} alt={item.name} width={64} height={64} className="object-cover" />
-                  ) : (
-                    <Papicon name="card" size={32} className="text-lv-muted" />
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => setEditingItem(item)} className="p-2 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] rounded-lg transition-colors text-lv-text">
-                    <Papicon name="pen" size={16} />
-                  </button>
-                  <button onClick={() => handleDelete(item.id)} className="p-2 bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] rounded-lg transition-colors text-lv-negative">
-                    <Papicon name="trash" size={16} />
-                  </button>
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+          {items.map((item, i) => (
+            <li key={item.id} className="lv-rise flex flex-col rounded-[var(--lv-r-card)] bg-lv-card p-4" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-[14px] bg-[var(--lv-active)] text-lv-muted">
+                  {item.image_url ? <Image src={item.image_url} alt="" width={56} height={56} className="h-full w-full object-cover" /> : <Papicon name="card" size={24} />}
+                </span>
+                <div className="flex">
+                  <button onClick={() => setEditingItem(item)} aria-label={`Modifier ${item.name}`} className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-text"><Papicon name="pen" size={16} /></button>
+                  <button onClick={() => handleDelete(item.id)} aria-label={`Supprimer ${item.name}`} className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative"><Papicon name="trash" size={16} /></button>
                 </div>
               </div>
-              <h3 className="font-bold text-lv-text text-lg">{item.name}</h3>
-              <p className="text-lv-muted text-xs line-clamp-2 mt-1">{item.description}</p>
-              
-              <div className="flex items-center justify-between mt-4 pt-4 border-t border-lv-line">
-                <span className="text-lv-accent font-bold">{item.price.toLocaleString()} €</span>
-                <span className="text-xs uppercase tracking-[.06em] font-bold text-lv-muted">{item.type}</span>
+              <h2 className="mt-3 truncate text-[15px] font-bold text-lv-text">{item.name}</h2>
+              <p className="mt-0.5 line-clamp-2 flex-1 text-[13px] text-lv-muted">{item.description}</p>
+              <div className="mt-3 flex items-center justify-between">
+                <span className="text-[16px] font-extrabold tabular-nums text-lv-text">{formatEuros(item.price)}</span>
+                <Badge>{TYPE_LABEL[item.type] ?? item.type}</Badge>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
 
-      {/* Modal Edition */}
-      {editingItem && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm lv-rise">
-          <div className="glass-card max-w-lg w-full relative lv-rise">
-            <button 
-              onClick={() => setEditingItem(null)}
-              className="absolute top-4 right-4 p-2 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] rounded-lg text-lv-muted hover:text-lv-text transition-colors"
-            >
-              <Papicon name="cross" size={20} />
-            </button>
-            <h3 className="text-2xl font-bold text-lv-text mb-6">
-              {editingItem.id ? 'Modifier un objet' : 'Créer un objet'}
-            </h3>
-
+      <Modal
+        open={!!editingItem}
+        onClose={() => setEditingItem(null)}
+        title={editingItem?.id ? 'Modifier l’objet' : 'Nouvel objet'}
+        footer={<>
+          <button type="button" onClick={() => setEditingItem(null)} className="btn btn-ghost">Annuler</button>
+          <button type="submit" form="shop-item-form" disabled={saving} className="btn btn-primary disabled:opacity-50">{saving ? <Spinner /> : 'Enregistrer'}</button>
+        </>}
+      >
+        {editingItem && (
+          <div className="space-y-4">
             {!editingItem.id && (
-              <div className="mb-6 p-4 bg-[var(--lv-active)] border border-lv-line rounded-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-lv-accent flex items-center gap-2">
-                    ✨ Génération IA
-                  </h4>
-                </div>
+              <div className="rounded-[16px] bg-[var(--lv-active)] p-4">
+                <p className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-lv-text"><Papicon name="sparkles" size={16} className="text-lv-accent" /> Proposer un objet avec l’IA</p>
                 <div className="flex gap-2">
-                  <input
-                    type="text"
-                    id="ai-role-input"
-                    placeholder="Pour quel rôle ? (ex: Proviseur, Élève...)"
-                    className="lv-input flex-1 bg-lv-bg/60 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const roleInput = (document.getElementById('ai-role-input') as HTMLInputElement)?.value || 'Élève';
-                      const btn = document.getElementById('ai-gen-btn');
-                      if (btn) btn.innerHTML = '<span class="animate-spin text-xl inline-block">↻</span>';
-                      try {
-                        const res = await fetch('/api/admin/shop/ai', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ targetRole: roleInput })
-                        });
-                        const data = await res.json();
-                        if (data.name) {
-                          setEditingItem({
-                            ...editingItem,
-                            name: data.name,
-                            description: data.description || '',
-                            price: data.price || 0,
-                            type: data.type || 'item'
-                          });
-                        } else {
-                          alert(data.error || 'Erreur lors de la génération');
-                        }
-                      } catch (e) {
-                        alert('Erreur réseau');
-                      } finally {
-                        if (btn) btn.innerHTML = 'Générer';
-                      }
-                    }}
-                    id="ai-gen-btn"
-                    className="px-4 py-2 bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text font-bold rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    Générer
-                  </button>
+                  <input type="text" value={aiRole} onChange={e => setAiRole(e.target.value)} placeholder="Pour quel rôle ? ex. Proviseur" aria-label="Rôle visé" className="lv-input" />
+                  <button type="button" onClick={generateWithAi} disabled={aiLoading} className="btn btn-ghost">{aiLoading ? <Spinner /> : 'Générer'}</button>
                 </div>
-                <p className="text-xs text-lv-muted">L'IA proposera un objet adapté au rôle renseigné.</p>
               </div>
             )}
-            
-            <form onSubmit={handleSave} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Nom de l'objet</label>
-                <input 
-                  type="text" value={editingItem.name || ''} 
-                  onChange={e => setEditingItem({...editingItem, name: e.target.value})} 
-                  className="lv-input w-full mt-1" required 
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Description</label>
-                <textarea 
-                  value={editingItem.description || ''} 
-                  onChange={e => setEditingItem({...editingItem, description: e.target.value})} 
-                  className="lv-input w-full mt-1 resize-none h-20" required 
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Prix (€)</label>
-                  <input 
-                    type="number" value={editingItem.price || 0} 
-                    onChange={e => setEditingItem({...editingItem, price: Number(e.target.value)})} 
-                    className="lv-input w-full mt-1" required min="0" 
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Type</label>
-                  <select 
-                    value={editingItem.type || 'item'} 
-                    onChange={e => setEditingItem({...editingItem, type: e.target.value})} 
-                    className="lv-input w-full mt-1"
-                  >
+            <form id="shop-item-form" onSubmit={handleSave} className="space-y-4">
+              <Field id="si-name" label="Nom">
+                <input id="si-name" type="text" value={editingItem.name || ''} onChange={e => setEditingItem({ ...editingItem, name: e.target.value })} required className="lv-input" />
+              </Field>
+              <Field id="si-desc" label="Description">
+                <textarea id="si-desc" value={editingItem.description || ''} onChange={e => setEditingItem({ ...editingItem, description: e.target.value })} required className="lv-input min-h-[90px]" />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="si-price" label="Prix (€)">
+                  <input id="si-price" type="number" min="0" inputMode="decimal" value={editingItem.price || 0} onChange={e => setEditingItem({ ...editingItem, price: Number(e.target.value) })} required className="lv-input tabular-nums" />
+                </Field>
+                <Field id="si-type" label="Type">
+                  <select id="si-type" value={editingItem.type || 'item'} onChange={e => setEditingItem({ ...editingItem, type: e.target.value })} className="lv-input">
                     <option value="item">Objet normal</option>
-                    <option value="food">Nourriture / Boisson</option>
-                    <option value="role">Grade / Rôle</option>
+                    <option value="food">Nourriture / boisson</option>
+                    <option value="role">Grade / rôle</option>
                   </select>
-                </div>
+                </Field>
               </div>
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">URL de l'image (Optionnel)</label>
-                <input 
-                  type="url" value={editingItem.image_url || ''} 
-                  onChange={e => setEditingItem({...editingItem, image_url: e.target.value})} 
-                  className="lv-input w-full mt-1" placeholder="https://..." 
-                />
-              </div>
-              
-              <div className="pt-4 flex gap-4">
-                <button type="submit" disabled={saving} className="btn btn-primary flex-1">
-                  {saving ? <Spinner className="mx-auto" /> : <><Papicon name="check" size={20} /> Sauvegarder</>}
-                </button>
-              </div>
+              <Field id="si-img" label="URL de l’image (facultatif)">
+                <input id="si-img" type="url" value={editingItem.image_url || ''} onChange={e => setEditingItem({ ...editingItem, image_url: e.target.value })} placeholder="https://…" className="lv-input" />
+              </Field>
             </form>
           </div>
-        </div>
-      )}
-    </>
+        )}
+      </Modal>
+    </div>
   )
 }

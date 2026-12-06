@@ -2,6 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
+import { Tabs } from '@/components/ui/Tabs'
+import { formatEuros } from '@/lib/format'
 import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 import Image from 'next/image'
@@ -125,168 +133,87 @@ export default function AdminAbsencesPage() {
     a.reviewer?.username?.toLowerCase().includes(search.toLowerCase())
   )
 
-  return (
-    <div className="space-y-8 lv-rise max-w-6xl mx-auto">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <div>
-          <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Gestion des Absences
-          </h1>
-          <p className="text-lv-muted mt-2">Validez ou refusez les billets d'absences soumis par les citoyens.</p>
+  const pending = filtered.filter(a => a.status === 'pending')
+  const done = filtered.filter(a => a.status !== 'pending')
+  const when = (d: string) => `${new Date(d).toLocaleDateString('fr-FR')} à ${new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+
+  const row = (absence: Absence, i: number) => {
+    const isAccepted = absence.status === 'accepted'
+    const reviewerName = absence.reviewer?.nickname_rp || absence.reviewer?.username
+    const busy = processingId === absence.id
+    return (
+      <li key={absence.id} className="lv-rise flex flex-col gap-4 rounded-[var(--lv-r-card)] bg-lv-card p-4 md:flex-row md:items-start md:p-5" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+        <div className="flex min-w-0 items-center gap-3 md:w-56">
+          {absence.profile?.avatar_url
+            ? <Image src={absence.profile.avatar_url} alt="" width={40} height={40} className="h-10 w-10 rounded-full object-cover" />
+            : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--lv-active)] text-[14px] font-bold text-lv-text-2">{absence.profile?.nickname_rp?.[0] || '?'}</span>}
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-semibold text-lv-text">{absence.profile?.nickname_rp || absence.profile?.username || 'Utilisateur inconnu'}</p>
+            <p className="text-[12px] text-lv-muted">{when(absence.created_at)}</p>
+          </div>
         </div>
-        
-        <div className="relative w-full md:w-72">
-          <Papicon name="search" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-lv-muted" />
-          <input 
-            type="text" 
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Rechercher élève, motif, ou réviseur..."
-            className="lv-input pl-10 w-full"
-          />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] text-lv-text [overflow-wrap:anywhere]">« {absence.reason} »</p>
+          <p className="mt-1 flex flex-wrap gap-x-4 text-[13px] text-lv-muted">
+            <span className="inline-flex items-center gap-1.5"><Papicon name="clock" size={14} /> {absence.duration}</span>
+            {absence.attachments && (
+              <a href={absence.attachments} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-lv-accent hover:underline"><Papicon name="link" size={14} /> Justificatif</a>
+            )}
+          </p>
         </div>
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center py-20"><Spinner className="text-lv-accent" /></div>
-      ) : (
-        <div className="space-y-4">
-          {filtered.length > 0 ? filtered.map(absence => {
-            const isAccepted = absence.status === 'accepted'
-            const isRejected = absence.status === 'rejected' || absence.status === 'refused'
-            const reviewerName = absence.reviewer?.nickname_rp || absence.reviewer?.username
-
-            return (
-              <div key={absence.id} className={clsx(
- "glass-card p-5 border-l-4 transition-colors",
- isAccepted ? "border-transparent" : 
- isRejected ? "border-transparent" : "border-transparent"
- )}>
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                  <div className="flex items-center gap-4">
-                    {absence.profile?.avatar_url ? (
-                      <Image src={absence.profile.avatar_url} alt="avatar" width={48} height={48} className="rounded-full " />
-                    ) : (
-                      <div className="w-12 h-12 rounded-full bg-[var(--lv-accent)] flex items-center justify-center font-bold text-lv-text ">
-                        {absence.profile?.nickname_rp?.[0] || '?'}
-                      </div>
-                    )}
-                    
-                    <div>
-                      <h3 className="font-bold text-lv-text text-lg">
-                        {absence.profile?.nickname_rp || absence.profile?.username || 'Utilisateur inconnu'}
-                      </h3>
-                      <p className="text-sm text-lv-muted">
-                        Durée : <span className="font-bold text-lv-text">{absence.duration}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 bg-lv-bg/60 p-4 rounded-xl border border-lv-line mx-4 max-w-2xl">
-                    <p className="text-sm text-lv-text-2 italic">"{absence.reason}"</p>
-                    {absence.attachments && (
-                      <a href={absence.attachments} target="_blank" rel="noreferrer" className="text-lv-accent text-xs font-bold mt-2 inline-block hover:underline">
-                        🔗 Voir le justificatif
-                      </a>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col items-end gap-2 shrink-0">
-                    <div className="text-xs text-lv-text-2 mb-1">
-                      {new Date(absence.created_at).toLocaleDateString('fr-FR')} à {new Date(absence.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                    
-                    {absence.status === 'pending' ? (
-                      <div className="flex gap-2">
-                        <button 
-                          onClick={() => handleUpdate(absence.id, 'accepted')} 
-                          disabled={processingId === absence.id}
-                          className="p-2 bg-[rgba(126,224,168,.12)] hover:bg-[rgba(126,224,168,.12)] text-lv-positive rounded-xl flex items-center gap-2 font-bold text-sm transition-colors"
-                        >
-                          {processingId === absence.id ? <Spinner /> : <Papicon name="check" size={16} />}
-                          Valider
-                        </button>
-                        <button 
-                          onClick={() => handleUpdate(absence.id, 'rejected')} 
-                          disabled={processingId === absence.id}
-                          className="p-2 bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] text-lv-negative rounded-xl flex items-center gap-2 font-bold text-sm transition-colors"
-                        >
-                          {processingId === absence.id ? <Spinner /> : <Papicon name="cross" size={16} />}
-                          Refuser
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-end gap-1.5">
-                        <div className="flex items-center gap-2">
-                          <span className={clsx(
- "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-[.06em] flex items-center gap-1.5 shadow-sm",
- isAccepted ? "bg-[rgba(126,224,168,.16)] text-black" : "bg-[rgba(255,138,138,.16)] text-lv-text"
- )}>
-                            {isAccepted ? <Papicon name="check" size={14} /> : <Papicon name="cross" size={14} />}
-                            {isAccepted ? 'Validée' : 'Refusée'}
-                          </span>
-
-                          <button 
-                            onClick={() => handleDelete(absence.id)}
-                            disabled={processingId === absence.id}
-                            className="p-1.5 text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-lg transition-colors flex items-center justify-center"
-                            title="Supprimer l'absence"
-                          >
-                            {processingId === absence.id ? <Spinner /> : <Papicon name="trash" size={14} />}
-                          </button>
-                        </div>
-
-                        {/* Auteur du traitement (Reviewer) */}
-                        <div className="flex items-center gap-2 mt-1 px-2.5 py-1.5 rounded-xl bg-[var(--lv-active)] border border-lv-line text-xs">
-                          {absence.reviewer?.avatar_url ? (
-                            <Image
-                              src={absence.reviewer.avatar_url}
-                              alt={reviewerName || 'Auteur'}
-                              width={20}
-                              height={20}
-                              className="rounded-full flex-shrink-0 ring-1 ring-white/10"
-                            />
-                          ) : (
-                            <div className="w-5 h-5 rounded-full bg-[var(--lv-active)] flex items-center justify-center flex-shrink-0">
-                              <Papicon name="lock" size={12} className="text-lv-accent" />
-                            </div>
-                          )}
-                          <span className="text-lv-text-2">
-                            {isAccepted ? 'Validée par' : 'Refusée par'} :{' '}
-                            <strong className="text-lv-text font-semibold">
-                              {reviewerName || "L'administration"}
-                            </strong>
-                          </span>
-
-                          {/* Permet de s'attribuer une absence passée sans auteur enregistré */}
-                          {!absence.reviewer && (
-                            <button
-                              onClick={() => handleClaim(absence.id, absence.status)}
-                              disabled={processingId === absence.id}
-                              className="ml-1 text-[11px] text-lv-accent hover:text-lv-text font-bold flex items-center gap-1 hover:underline transition-colors"
-                              title="Signer cette absence passée à mon nom"
-                            >
-                              <Papicon name="user" size={12} />
-                              M'attribuer
-                            </button>
-                          )}
-                        </div>
-
-                        {absence.processed_at && (
-                          <span className="text-[10px] text-lv-muted font-medium">
-                            le {new Date(absence.processed_at).toLocaleDateString('fr-FR')} à {new Date(absence.processed_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )
-          }) : (
-            <div className="p-12 text-center glass-card">
-              <p className="text-lv-muted font-medium">Aucune absence trouvée.</p>
+        <div className="flex flex-col gap-2 md:items-end">
+          {absence.status === 'pending' ? (
+            <div className="flex gap-2">
+              <button onClick={() => handleUpdate(absence.id, 'rejected')} disabled={busy} className="btn btn-ghost disabled:opacity-50">Refuser</button>
+              <button onClick={() => handleUpdate(absence.id, 'accepted')} disabled={busy} className="btn btn-primary disabled:opacity-50">{busy ? <Spinner /> : <Papicon name="check" size={18} />} Valider</button>
             </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-1">
+                <Badge tone={isAccepted ? 'positive' : 'negative'}>{isAccepted ? 'Validée' : 'Refusée'}</Badge>
+                <button onClick={() => handleDelete(absence.id)} disabled={busy} aria-label="Supprimer l’absence" className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative disabled:opacity-50">
+                  {busy ? <Spinner /> : <Papicon name="trash" size={16} />}
+                </button>
+              </div>
+              <p className="text-[12px] text-lv-muted md:text-right">
+                Par <strong className="text-lv-text-2">{reviewerName || 'l’administration'}</strong>{absence.processed_at && <> · {when(absence.processed_at)}</>}
+              </p>
+              {!absence.reviewer && (
+                <button onClick={() => handleClaim(absence.id, absence.status)} disabled={busy} className="text-[12px] font-semibold text-lv-accent hover:underline disabled:opacity-50" title="Signer cette absence à mon nom">
+                  M’attribuer
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </li>
+    )
+  }
+
+  return (
+    <div>
+      <PageHeader title="Absences" subtitle="Valider ou refuser les absences déclarées." />
+      <div className="relative mb-5 max-w-md">
+        <Papicon name="search" size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lv-muted" />
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Élève, motif ou validateur…" aria-label="Rechercher une absence" className="lv-input !pl-10" />
+      </div>
+      {loading ? (
+        <div className="space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[96px] rounded-[var(--lv-r-card)]" />)}</div>
+      ) : filtered.length === 0 ? (
+        <EmptyBlock icon="clock" title="Aucune absence trouvée" />
+      ) : (
+        <div className="space-y-6">
+          {pending.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">À traiter · {pending.length}</h2>
+              <ul className="space-y-2">{pending.map(row)}</ul>
+            </section>
+          )}
+          {done.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[.08em] text-lv-muted">Traitées · {done.length}</h2>
+              <ul className="space-y-2">{done.map(row)}</ul>
+            </section>
           )}
         </div>
       )}
