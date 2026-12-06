@@ -2,8 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import Image from 'next/image'
-import { X, Languages, Bell, Shield, User, Rocket, Settings, Check, ExternalLink, MessageSquarePlus, Bug, Send } from 'lucide-react'
-import { createPortal } from 'react-dom'
+import { Papicon } from '@/components/icons/Papicon'
+import { Modal } from '@/components/ui/Modal'
+import { Tabs } from '@/components/ui/Tabs'
+import { Switch } from '@/components/ui/Switch'
+import { Field } from '@/components/ui/Field'
+import { Badge } from '@/components/ui/Badge'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
 import clsx from 'clsx'
@@ -35,15 +39,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   useEffect(() => {
     setMounted(true)
-    if (isOpen) {
-      document.body.style.overflow = 'hidden'
-      document.documentElement.style.overflow = 'hidden'
-    }
-    return () => {
-      document.body.style.overflow = 'unset'
-      document.documentElement.style.overflow = 'unset'
-    }
-  }, [isOpen])
+  }, [])
 
   const checkAdminStatus = useCallback(async () => {
     if (!profile) return
@@ -149,278 +145,139 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   if (!isOpen || !mounted) return null
 
-  const TABS = [
-    { id: 'profile', label: t('settings.general'), icon: User },
-    { id: 'language', label: t('settings.language'), icon: Languages },
-    { id: 'notifications', label: t('settings.notifications'), icon: Bell },
-    { id: 'suggestions', label: 'Suggestions', icon: MessageSquarePlus },
-    { id: 'bugs', label: 'Signaler un Bug', icon: Bug },
+  type TabId = typeof activeTab
+  const TABS: { id: TabId; label: string; icon: 'user' | 'globe' | 'bell' | 'sparkles' | 'alert-triangle' }[] = [
+    { id: 'profile', label: t('settings.general'), icon: 'user' },
+    { id: 'language', label: t('settings.language'), icon: 'globe' },
+    { id: 'notifications', label: t('settings.notifications'), icon: 'bell' },
+    { id: 'suggestions', label: 'Suggestions', icon: 'sparkles' },
+    { id: 'bugs', label: 'Signaler un bug', icon: 'alert-triangle' },
   ]
 
-
-
-
-  return createPortal(
-    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-0 md:p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-md animate-fadeIn" onClick={onClose} />
-
-      <div className="relative w-full h-full md:h-[700px] md:max-w-5xl bg-[var(--discord-darkest)] border-none md:border md:border-white/10 rounded-none md:rounded-[40px] shadow-2xl overflow-hidden flex flex-col animate-scaleIn">
-        
-        {/* Header */}
-        <div className="p-8 pb-4 flex items-center justify-between border-b border-white/5 bg-white/[0.02] flex-shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-discord-blurple rounded-2xl flex items-center justify-center shadow-lg shadow-discord-blurple/20">
-              <Settings className="text-white w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-2xl font-black text-white tracking-tight">{t('settings.title')}</h2>
-              <p className="text-[10px] text-discord-muted uppercase tracking-[0.2em] font-bold">Configuration LunaVerse</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-10 h-10 flex items-center justify-center rounded-2xl bg-white/5 hover:bg-discord-error/20 text-discord-muted hover:text-white transition-all">
-            <X size={20} />
-          </button>
+  const feedbackForm = (type: 'suggestion' | 'bug') => {
+    const isBug = type === 'bug'
+    const title = isBug ? bugTitle : suggestionTitle
+    const text = isBug ? bugText : suggestionText
+    return (
+      <div className="space-y-4">
+        <div>
+          <h3 className="text-[17px] font-bold text-lv-text">{isBug ? 'Signaler un bug' : 'Boîte à idées'}</h3>
+          <p className="mt-1 text-[14px] text-lv-muted">{isBug ? 'Dis-nous ce qui ne marche pas, on corrige.' : 'Une idée pour améliorer LunaVerse ? On lit tout.'}</p>
         </div>
-
-        <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-          {/* Navigation */}
-          <div className="w-full md:w-64 bg-white/[0.03] border-r border-white/5 p-4 md:p-6 flex flex-row md:flex-col gap-1 overflow-x-auto md:overflow-y-auto no-scrollbar flex-shrink-0">
-            {TABS.map(tab => {
-              const Icon = tab.icon
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as any)}
-                  className={clsx(
-                    'flex-shrink-0 flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold transition-all relative group',
-                    activeTab === tab.id 
-                      ? 'bg-discord-blurple text-white shadow-lg shadow-discord-blurple/20 scale-[1.02]' 
-                      : 'text-discord-muted hover:text-white hover:bg-white/5'
-                  )}
-                >
-                  <Icon size={20} />
-                  <span>{tab.label}</span>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Content Area */}
-          <div className="flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar">
-            {activeTab === 'profile' && (
-              <div className="space-y-6 animate-slideUp">
-                <div className="p-8 rounded-[32px] bg-gradient-to-br from-white/5 to-transparent border border-white/10 shadow-xl">
-                  <h4 className="text-[11px] font-black text-discord-muted uppercase tracking-[0.2em] mb-4">Compte RP Synchronisé</h4>
-                  <div className="flex items-center gap-6">
-                    <div className="w-20 h-20 rounded-[28px] bg-discord-blurple/10 flex items-center justify-center text-discord-blurple shadow-inner border border-discord-blurple/20">
-                      <Shield size={40} />
-                    </div>
-                    <div>
-                      <p className="text-xl font-black text-white">{profile?.username || 'Utilisateur'}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <div className="w-2 h-2 rounded-full bg-discord-success animate-pulse" />
-                        <p className="text-sm text-discord-success font-bold">Vérifié via Discord</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div className="p-6 rounded-[32px] bg-white/5 border border-white/5 text-sm text-discord-muted leading-relaxed">
-                   Les paramètres de votre compte sont automatiquement gérés par la liaison Discord. Pour changer votre nom ou votre avatar, modifiez votre profil sur Discord et attendez la prochaine synchronisation.
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'language' && (
-              <div className="space-y-6 animate-slideUp">
-                <div className="grid gap-4">
-                  {[
-                    { id: 'fr', name: 'Français', flag: 'fr' },
-                    { id: 'en', name: 'English', flag: 'gb' },
-                    { id: 'es', name: 'Español', flag: 'es', disabled: true },
-                  ].map((lang) => (
-                    <button 
-                      key={lang.id}
-                      disabled={lang.disabled}
-                      onClick={() => setLocale(lang.id as any)}
-                      className={clsx(
-                        'w-full p-6 rounded-[32px] border flex items-center justify-between transition-all group',
-                        locale === lang.id ? 'bg-discord-blurple/10 border-discord-blurple shadow-xl' : 'bg-white/3 border-white/5 hover:bg-white/5',
-                        lang.disabled && 'opacity-40 cursor-not-allowed'
-                      )}
-                    >
-                      <div className="flex items-center gap-5">
-                        <div className="relative w-8 h-6 rounded-sm overflow-hidden grayscale-[0.5] group-hover:grayscale-0 transition-all shadow-sm">
-                          <Image 
-                            src={`https://flagcdn.com/w40/${lang.flag}.png`} 
-                            alt={lang.name}
-                            fill
-                            className="object-contain"
-                          />
-                        </div>
-                        <span className={clsx('text-lg font-black', locale === lang.id ? 'text-white' : 'text-discord-muted group-hover:text-white')}>{lang.name}</span>
-                      </div>
-                      {locale === lang.id && <Check className="text-discord-blurple" size={24} />}
-                      {lang.disabled && <span className="text-[10px] font-black text-discord-muted uppercase tracking-widest">Bientôt</span>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {activeTab === 'notifications' && (
-              <div className="space-y-6 animate-slideUp">
-                 <div className="p-8 rounded-[40px] bg-white/[0.02] border border-white/5 border-dashed text-center">
-                    <div className="w-20 h-20 bg-discord-blurple/10 rounded-[30px] flex items-center justify-center mx-auto mb-6 text-discord-blurple">
-                      <Bell size={40} />
-                    </div>
-                    <h4 className="text-xl font-black text-white mb-2">Centre de Notifications</h4>
-                    <p className="text-sm text-discord-muted max-w-xs mx-auto mb-8 leading-relaxed">Personnalisez la manière dont vous recevez les alertes du LunaVerse.</p>
-                    
-                    <div className="max-w-sm mx-auto space-y-4">
-                      <div 
-                        onClick={toggleWeb}
-                        className="flex items-center justify-between p-5 bg-white/5 rounded-2xl border border-white/5 cursor-pointer hover:bg-white/10 transition-colors"
-                      >
-                        <span className="text-sm font-bold text-white">Notifications Web</span>
-                        <div className={clsx(
-                          "w-12 h-6 rounded-full relative p-1 transition-all",
-                          webEnabled ? "bg-discord-success" : "bg-white/10"
-                        )}>
-                           <div className={clsx(
-                             "w-4 h-4 bg-white rounded-full transition-all absolute top-1",
-                             webEnabled ? "right-1 shadow-lg shadow-black/20" : "left-1"
-                           )} />
-                        </div>
-                      </div>
-                      <div 
-                        onClick={toggleDms}
-                        className="flex items-center justify-between p-5 bg-white/5 rounded-2xl border border-white/5 cursor-pointer hover:bg-white/10 transition-colors"
-                      >
-                        <span className="text-sm font-bold text-white">Alertes Discord (DM)</span>
-                        <div className={clsx(
-                          "w-12 h-6 rounded-full relative p-1 transition-all",
-                          dmsEnabled ? "bg-discord-blurple" : "bg-white/10"
-                        )}>
-                           <div className={clsx(
-                             "w-4 h-4 bg-white rounded-full transition-all absolute top-1",
-                             dmsEnabled ? "right-1 shadow-lg shadow-black/20" : "left-1"
-                           )} />
-                        </div>
-                      </div>
-                    </div>
-                 </div>
-              </div>
-            )}
-
-            {activeTab === 'suggestions' && (
-              <div className="space-y-6 animate-slideUp">
-                 <div className="p-8 rounded-[40px] bg-white/[0.02] border border-white/5 border-dashed">
-                    <div className="flex items-center gap-4 mb-8">
-                       <div className="w-16 h-16 bg-discord-success/10 rounded-[24px] flex items-center justify-center text-discord-success">
-                          <MessageSquarePlus size={32} />
-                       </div>
-                       <div>
-                          <h4 className="text-xl font-black text-white">Boîte à Idées</h4>
-                          <p className="text-xs text-discord-muted uppercase tracking-widest font-bold">Améliorez le LunaVerse</p>
-                       </div>
-                    </div>
-                    
-                    {feedbackMsg && <div className="mb-4 text-center font-bold text-sm text-discord-success">{feedbackMsg}</div>}
-
-                    <div className="space-y-4">
-                       <input 
-                         type="text" 
-                         placeholder="Titre de votre suggestion" 
-                         className="glass-input w-full bg-white/5 border-white/10 text-white"
-                         value={suggestionTitle}
-                         onChange={e => setSuggestionTitle(e.target.value)}
-                         maxLength={100}
-                       />
-                       <textarea 
-                         rows={4} 
-                         placeholder="Décrivez votre idée en détail..." 
-                         className="glass-input w-full bg-white/5 border-white/10 text-white resize-none"
-                         value={suggestionText}
-                         onChange={e => setSuggestionText(e.target.value)}
-                         maxLength={1000}
-                       />
-                       <button 
-                         onClick={() => submitFeedback('suggestion')}
-                         disabled={isSubmitting}
-                         className="btn bg-discord-success hover:bg-discord-success/80 text-black w-full py-3 font-bold flex items-center justify-center gap-2"
-                       >
-                         <Send size={18} /> {isSubmitting ? 'Envoi...' : 'Envoyer la Suggestion'}
-                       </button>
-                    </div>
-                 </div>
-              </div>
-            )}
-
-            {activeTab === 'bugs' && (
-              <div className="space-y-6 animate-slideUp">
-                 <div className="p-8 rounded-[40px] bg-white/[0.02] border border-white/5 border-dashed">
-                    <div className="flex items-center gap-4 mb-8">
-                       <div className="w-16 h-16 bg-discord-error/10 rounded-[24px] flex items-center justify-center text-discord-error">
-                          <Bug size={32} />
-                       </div>
-                       <div>
-                          <h4 className="text-xl font-black text-white">Signaler un Bug</h4>
-                          <p className="text-xs text-discord-muted uppercase tracking-widest font-bold">Aidez-nous à corriger les problèmes</p>
-                       </div>
-                    </div>
-
-                    {feedbackMsg && <div className="mb-4 text-center font-bold text-sm text-discord-error">{feedbackMsg}</div>}
-
-                    <div className="space-y-4">
-                       <input 
-                         type="text" 
-                         placeholder="Résumé du problème" 
-                         className="glass-input w-full bg-white/5 border-white/10 text-white focus:border-discord-error/50"
-                         value={bugTitle}
-                         onChange={e => setBugTitle(e.target.value)}
-                         maxLength={100}
-                       />
-                       <textarea 
-                         rows={4} 
-                         placeholder="Étapes pour reproduire, ce qui s'est passé, etc..." 
-                         className="glass-input w-full bg-white/5 border-white/10 text-white resize-none focus:border-discord-error/50"
-                         value={bugText}
-                         onChange={e => setBugText(e.target.value)}
-                         maxLength={1000}
-                       />
-                       <button 
-                         onClick={() => submitFeedback('bug')}
-                         disabled={isSubmitting}
-                         className="btn bg-discord-error hover:bg-discord-error/80 text-white w-full py-3 font-bold flex items-center justify-center gap-2"
-                       >
-                         <Bug size={18} /> {isSubmitting ? 'Envoi...' : 'Signaler le Bug'}
-                       </button>
-                    </div>
-                 </div>
-              </div>
-            )}
-
-
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-8 bg-white/[0.02] border-t border-white/5 flex items-center justify-between mt-auto flex-shrink-0">
-          <div className="flex gap-4">
-            <button 
-              onClick={() => setShowPrivacy(!showPrivacy)}
-              className="text-[10px] font-black text-discord-muted uppercase tracking-widest hover:text-white transition-colors"
-            >
-              Confidentialité
-            </button>
-            <button className="text-[10px] font-black text-discord-muted uppercase tracking-widest hover:text-white transition-colors flex items-center gap-1">
-              <ExternalLink size={10} /> Support
-            </button>
-          </div>
-          <p className="text-[10px] font-bold text-discord-muted">LunaVerse ENT Evolution V5</p>
-        </div>
+        {feedbackMsg && (
+          <p role="status" className="rounded-[14px] bg-lv-card px-4 py-3 text-[14px] font-semibold text-lv-text">{feedbackMsg}</p>
+        )}
+        <Field id={`${type}-title`} label="Titre">
+          <input
+            id={`${type}-title`}
+            type="text"
+            placeholder={isBug ? 'Résumé du problème' : 'Titre de ta suggestion'}
+            className="lv-input"
+            value={title}
+            onChange={e => (isBug ? setBugTitle : setSuggestionTitle)(e.target.value)}
+            maxLength={100}
+          />
+        </Field>
+        <Field id={`${type}-text`} label="Détails" hint={`${text.length}/1000`}>
+          <textarea
+            id={`${type}-text`}
+            rows={5}
+            placeholder={isBug ? 'Étapes pour reproduire, ce qui s’est passé…' : 'Décris ton idée en détail…'}
+            className="lv-input resize-none"
+            value={text}
+            onChange={e => (isBug ? setBugText : setSuggestionText)(e.target.value)}
+            maxLength={1000}
+          />
+        </Field>
+        <button onClick={() => submitFeedback(type)} disabled={isSubmitting} className="btn btn-primary w-full">
+          <Papicon name="arrow-right-up" size={18} /> {isSubmitting ? 'Envoi…' : isBug ? 'Envoyer le signalement' : 'Envoyer la suggestion'}
+        </button>
       </div>
-    </div>,
-    document.body
+    )
+  }
+
+  return (
+    <Modal
+      open={isOpen}
+      onClose={onClose}
+      size="lg"
+      title={t('settings.title')}
+      footer={
+        <div className="flex w-full items-center justify-between gap-3 text-[12px] text-lv-muted">
+          <button onClick={() => setShowPrivacy(!showPrivacy)} className="min-h-[44px] hover:text-lv-text">Confidentialité</button>
+          <span>LunaVerse ENT</span>
+        </div>
+      }
+    >
+      <Tabs label="Sections des paramètres" tabs={TABS} value={activeTab} onChange={setActiveTab} className="-mx-1 mb-6 px-1" />
+
+      {showPrivacy && (
+        <p className="mb-6 rounded-[16px] bg-lv-card p-4 text-[13px] leading-relaxed text-lv-text-2">
+          L’ENT n’utilise que les informations de ton compte Discord (pseudo, avatar, identifiant) et les données du serveur RP. Rien n’est partagé en dehors de LunaVerse.
+        </p>
+      )}
+
+      {activeTab === 'profile' && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-4 rounded-[var(--lv-r-card)] bg-lv-card p-5">
+            <Image
+              src={profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
+              alt="" width={56} height={56} className="h-14 w-14 rounded-full object-cover"
+            />
+            <div className="min-w-0">
+              <p className="truncate text-[18px] font-bold text-lv-text">{profile?.username || 'Utilisateur'}</p>
+              <Badge tone="positive" className="mt-1"><Papicon name="check" size={14} /> Vérifié via Discord</Badge>
+            </div>
+          </div>
+          <p className="text-[14px] leading-relaxed text-lv-muted">
+            Ton compte est géré par la liaison Discord. Pour changer ton nom ou ton avatar, modifie ton profil Discord : l’ENT se met à jour à la prochaine synchronisation.
+          </p>
+        </div>
+      )}
+
+      {activeTab === 'language' && (
+        <div className="space-y-2" role="radiogroup" aria-label={t('settings.language')}>
+          {[
+            { id: 'fr', name: 'Français', flag: 'fr' },
+            { id: 'en', name: 'English', flag: 'gb' },
+            { id: 'es', name: 'Español', flag: 'es', disabled: true },
+          ].map(lang => {
+            const selected = locale === lang.id
+            return (
+              <button
+                key={lang.id}
+                role="radio"
+                aria-checked={selected}
+                disabled={lang.disabled}
+                onClick={() => setLocale(lang.id as any)}
+                className={clsx(
+                  'lv-press flex min-h-[56px] w-full items-center gap-4 rounded-[16px] px-4 text-left',
+                  selected ? 'bg-[var(--lv-active)] ring-1 ring-[var(--lv-accent)]' : 'bg-lv-card hover:bg-lv-card-hover',
+                  lang.disabled && 'cursor-not-allowed opacity-50'
+                )}
+              >
+                <span className="relative h-5 w-7 overflow-hidden rounded-[4px]">
+                  <Image src={`https://flagcdn.com/w40/${lang.flag}.png`} alt="" fill className="object-cover" />
+                </span>
+                <span className="flex-1 text-[15px] font-semibold text-lv-text">{lang.name}</span>
+                {selected && <Papicon name="check" size={20} className="text-lv-accent" />}
+                {lang.disabled && <Badge>Bientôt</Badge>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {activeTab === 'notifications' && (
+        <div className="space-y-3">
+          <p className="text-[14px] text-lv-muted">Choisis comment LunaVerse te prévient.</p>
+          <Switch checked={webEnabled} onChange={() => toggleWeb()} label="Notifications web" description="Alertes dans le navigateur." />
+          <Switch checked={dmsEnabled} onChange={() => toggleDms()} label="Alertes Discord (MP)" description="Le bot t’envoie un message privé." />
+        </div>
+      )}
+
+      {activeTab === 'suggestions' && feedbackForm('suggestion')}
+      {activeTab === 'bugs' && feedbackForm('bug')}
+    </Modal>
   )
 }

@@ -4,46 +4,20 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
 import Image from 'next/image'
-import { User, Wallet, Calendar, MessageCircle, ShoppingBag, Gamepad2, Trophy, Edit3, Save, Youtube, Instagram, Link as LinkIcon, ExternalLink, Activity, Flame, Coffee, Droplets, Heart, Sparkles, Palette } from 'lucide-react'
-import { SiTiktok } from 'react-icons/si'
+import { SiTiktok, SiYoutube, SiInstagram } from 'react-icons/si'
+import { Papicon, type PapiconName } from '@/components/icons/Papicon'
+import { Card } from '@/components/ui/Card'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Badge } from '@/components/ui/Badge'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { formatEuros } from '@/lib/format'
 import clsx from 'clsx'
 
 interface Stats {
   posts: number; likesReceived: number; purchases: number
   casinoWins: number; totalWon: number; totalLost: number
   partnerName: string | null; coupleSince: string | null
-}
-
-function TiltCard({ children, className, style }: { children: React.ReactNode, className?: string, style?: React.CSSProperties }) {
-  const [transform, setTransform] = useState('perspective(1000px) rotateX(0deg) rotateY(0deg)')
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-    const centerX = rect.width / 2
-    const centerY = rect.height / 2
-    
-    const rotateX = ((y - centerY) / centerY) * -5 // Max 5 deg
-    const rotateY = ((x - centerX) / centerX) * 5
-    
-    setTransform(`perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.02, 1.02, 1.02)`)
-  }
-
-  const handleMouseLeave = () => {
-    setTransform('perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)')
-  }
-
-  return (
-    <div 
-      className={clsx("transition-transform duration-300 ease-out", className)}
-      style={{ ...style, transform, transformStyle: 'preserve-3d' }}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-    >
-      {children}
-    </div>
-  )
 }
 
 interface DiscordStatus { label: string; color: string }
@@ -55,10 +29,10 @@ interface DiscordStatus { label: string; color: string }
  */
 function resolveStatus(s: string | null | undefined, t: (key: string) => string): DiscordStatus {
   switch (s) {
-    case 'online': return { label: t('profile.status.online'), color: '#57F287' }
+    case 'online': return { label: t('profile.status.online'), color: '#7ee0a8' }
     case 'idle': return { label: t('profile.status.idle'), color: '#FEE75C' }
-    case 'dnd': return { label: t('profile.status.dnd'), color: '#ED4245' }
-    default: return { label: t('profile.status.offline'), color: '#8D9299' }
+    case 'dnd': return { label: t('profile.status.dnd'), color: '#ff8a8a' }
+    default: return { label: t('profile.status.offline'), color: '#8b8c99' }
   }
 }
 
@@ -129,400 +103,253 @@ export default function ProfilePage() {
       ? new Date(user.created_at).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
       : null
 
+  const p = profile as any
+  const banner: string | undefined = p?.banner_url
+  const bannerStyle = banner
+    ? (banner.startsWith('linear-gradient') ? { background: banner } : { background: `url(${banner}) center/cover no-repeat` })
+    : { background: 'var(--lv-gradient)' }
+
+  const kindBadges = [
+    roles.some(r => r.name.toLowerCase().includes('élève') || r.name.toLowerCase().includes('eleve')) && 'Élève',
+    roles.some(r => r.name.toLowerCase().includes('prof')) && 'Professeur',
+    roles.some(r => r.name === 'Admin' || r.name.toLowerCase().includes('direction')) &&
+      (roles.some(r => r.name.toLowerCase().includes('direction')) ? 'Direction' : t('profile.staff')),
+  ].filter(Boolean) as string[]
+
+  const SURVIVAL: { label: string; value: number; icon: PapiconName }[] = [
+    { label: 'Faim', value: p?.hunger ?? 100, icon: 'cutlery' },
+    { label: 'Soif', value: p?.thirst ?? 100, icon: 'sparkles' },
+    { label: 'Fatigue', value: p?.fatigue ?? 100, icon: 'moon' },
+    { label: 'Hygiène', value: p?.hygiene ?? 100, icon: 'sun' },
+    { label: 'Santé', value: p?.health ?? 100, icon: 'heart' },
+  ]
+
+  const STATS: { label: string; value: string | number; icon: PapiconName }[] = [
+    { label: t('profile.stats.posts'), value: stats.posts, icon: 'text-bubble' },
+    { label: t('profile.stats.purchases'), value: stats.purchases, icon: 'card' },
+    { label: t('profile.stats.casino_wins'), value: stats.casinoWins, icon: 'sparkles' },
+    { label: t('profile.stats.total_won'), value: formatEuros(stats.totalWon), icon: 'crown' },
+  ]
+
+  const SOCIALS = [
+    { key: 'youtube', url: p?.youtube_url, label: 'YouTube', icon: <SiYoutube className="h-4 w-4" /> },
+    { key: 'instagram', url: p?.instagram_url, label: 'Instagram', icon: <SiInstagram className="h-4 w-4" /> },
+    { key: 'tiktok', url: p?.tiktok_url, label: 'TikTok', icon: <SiTiktok className="h-4 w-4" /> },
+    { key: 'website', url: p?.website_url, label: 'Site web', icon: <Papicon name="link" size={16} /> },
+  ]
+
+  const salaryRoles = roles.filter(r => (r as any).salary_amount > 0)
+  const pocketRoles = roles.filter(r => (r as any).pocket_money > 0)
+  const nextPayment = (() => {
+    if (!p?.last_salary) return t('profile.available')
+    const next = new Date(p.last_salary)
+    next.setDate(next.getDate() + 7)
+    return next > new Date() ? next.toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'short' }) : t('profile.available')
+  })()
+
   return (
-    <div className="page-container">
-      {/* Header */}
-      <div className="animate-slideIn">
-        <h1 className="text-4xl font-black text-white tracking-tight">{t('profile.title')}</h1>
-        <p className="text-discord-muted mt-1 font-medium">{t('profile.subtitle')}</p>
-      </div>
+    <div>
+      <PageHeader title={t('profile.title')} subtitle={t('profile.subtitle')} />
 
-      {/* Profile Card with Tilt & Banner */}
-      <TiltCard className="glass-card overflow-hidden relative group p-0 border-0 shadow-2xl rounded-3xl" style={{ borderColor: 'rgba(88,101,242,0.15)' }}>
-        {/* Banner */}
-        <div 
-          className="h-32 md:h-48 w-full relative overflow-hidden rounded-t-3xl"
-          style={{
-            background: (profile as any)?.banner_url && (profile as any).banner_url.startsWith('linear-gradient')
-              ? (profile as any).banner_url
-              : (profile as any)?.banner_url
-                ? `url(${(profile as any).banner_url}) center/cover no-repeat`
-                : 'linear-gradient(90deg, #5865F2, #9333EA)'
-          }}
-        >
-           {/* Fallback pattern overlay if not an image */}
-           {!(profile as any)?.banner_url?.startsWith('/banners') && (
-             <>
-               <div className="absolute inset-0 bg-black/20" />
-               <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-30 mix-blend-overlay" />
-             </>
-           )}
-        </div>
-
-        <div className="absolute top-8 right-8 opacity-[0.04] group-hover:opacity-[0.08] transition-opacity pointer-events-none z-0">
-          <User className="w-40 h-40 text-white" />
-        </div>
-
-        <div className="p-6 md:p-8 flex flex-col md:flex-row items-center md:items-start gap-8 relative z-10 -mt-16 md:-mt-24">
-          {/* Avatar */}
-          <div className="relative flex-shrink-0">
-            <div className="w-28 h-28 relative rounded-3xl overflow-hidden ring-4 ring-discord-dark shadow-2xl shadow-discord-blurple/20 transition-transform duration-500 group-hover:scale-105 bg-discord-dark">
-              <Image
-                src={profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'}
-                alt={profile?.username || 'Avatar'} fill sizes="112px" className="object-cover"
-              />
-            </div>
-            {/* Status badge */}
-            <div
-              className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-black px-3 py-1.5 rounded-full border shadow-xl transition-all duration-300 group-hover:scale-110"
-              style={{
-                background: `${status.color}33`,
-                color: '#FFFFFF',
-                borderColor: `${status.color}60`,
-                backdropFilter: 'blur(8px)',
-                textShadow: '0 1px 2px rgba(0,0,0,0.5)'
-              }}
-            >
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: status.color }} />
-                {status.label}
-              </span>
-            </div>
+      {/* Identity */}
+      <section className="lv-rise overflow-hidden rounded-[var(--lv-r-card)] bg-lv-card">
+        <div className="h-28 md:h-40" style={bannerStyle} />
+        <div className="flex flex-col gap-5 px-5 pb-6 md:flex-row md:items-end md:px-7">
+          <div className="relative -mt-12 h-24 w-24 flex-shrink-0 overflow-hidden rounded-[24px] ring-4 ring-[var(--lv-card)] md:-mt-14 md:h-28 md:w-28">
+            <Image src={profile?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'} alt="" fill sizes="112px" className="object-cover" />
           </div>
-
-          {/* Info */}
-          <div className="flex-1 text-center md:text-left mt-6 md:mt-16 min-w-0">
-            <div className="flex flex-col md:flex-row md:items-center gap-2 mb-2">
-              <h2 className="text-4xl font-black text-white tracking-tight group-hover:text-discord-blurple transition-colors" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.5)' }}>
-                {profile?.username || '…'}
-              </h2>
-              {roles.some(r => r.name.toLowerCase().includes('élève') || r.name.toLowerCase().includes('eleve')) && (
-                <span className="bg-[#57F287]/20 text-[#57F287] text-[10px] font-black px-2 py-0.5 rounded-md border border-[#57F287]/30 uppercase tracking-widest w-fit mx-auto md:mx-0">
-                  Élève
-                </span>
-              )}
-              {roles.some(r => r.name.toLowerCase().includes('prof')) && (
-                <span className="bg-[#FEE75C]/20 text-[#FEE75C] text-[10px] font-black px-2 py-0.5 rounded-md border border-[#FEE75C]/30 uppercase tracking-widest w-fit mx-auto md:mx-0">
-                  Professeur
-                </span>
-              )}
-              {roles.some(r => r.name === 'Admin' || r.name.toLowerCase().includes('direction')) && (
-                <span className="bg-discord-blurple/20 text-discord-blurple text-[10px] font-black px-2 py-0.5 rounded-md border border-discord-blurple/30 uppercase tracking-widest w-fit mx-auto md:mx-0">
-                  {roles.some(r => r.name.toLowerCase().includes('direction')) ? 'Direction' : t('profile.staff')}
-                </span>
-              )}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-[26px] font-extrabold tracking-[-.03em] text-lv-text [overflow-wrap:anywhere]">{profile?.username || '…'}</h2>
+              {kindBadges.map(b => <Badge key={b} tone="accent">{b}</Badge>)}
             </div>
-            
-            {/* RP Identity */}
-            {(profile as any)?.nickname_rp && (
-              <div className="mb-4 animate-fadeIn flex items-center justify-center md:justify-start gap-2">
-                <span className="text-xs font-black text-discord-muted uppercase tracking-[0.2em]">{t('profile.rp_identity')}</span>
-                <span className="text-sm font-bold text-white bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 shadow-inner">
-                  {(profile as any).nickname_rp}
-                </span>
-              </div>
-            )}
-
-            {/* Couple Status */}
-            {stats.partnerName && (
-              <div className="mb-3 animate-fadeIn flex items-center justify-center md:justify-start gap-2">
-                <span className="text-xs font-black text-discord-muted uppercase tracking-[0.2em]">{t('profile.relationship')}</span>
-                <span className="text-sm font-bold text-white bg-discord-blurple/20 px-3 py-1 rounded-lg border border-discord-blurple/30 flex items-center gap-1.5 shadow-sm shadow-discord-blurple/10">
-                  {t('profile.in_relationship')} <strong className="text-discord-blurple drop-shadow-md">{stats.partnerName}</strong>
-                </span>
-              </div>
-            )}
-
-            {/* Roles */}
-            <div className="flex flex-wrap justify-center md:justify-start gap-2 mb-3">
+            <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-lv-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full" style={{ background: status.color }} /> {status.label}
+              </span>
+              {p?.nickname_rp && <span>{t('profile.rp_identity')} <strong className="text-lv-text-2">{p.nickname_rp}</strong></span>}
+              {stats.partnerName && <span>{t('profile.in_relationship')} <strong className="text-lv-text-2">{stats.partnerName}</strong></span>}
+              {memberSince && <span>{t('profile.member_since').replace('{date}', memberSince)}</span>}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {roles.length > 0 ? roles.map(role => (
-                <span
-                  key={role.id}
-                  className="px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all hover:scale-105"
-                  style={{
-                    background: `${role.color || '#5865F2'}22`,
-                    color: role.color || '#5865F2',
-                    border: `1px solid ${role.color || '#5865F2'}40`,
-                  }}
-                >
+                <span key={role.id} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--lv-active)] px-2 py-0.5 text-[12px] font-semibold text-lv-text-2">
+                  <span className="h-2 w-2 rounded-full" style={{ background: role.color || 'var(--lv-accent)' }} />
                   {role.name}
                 </span>
-              )) : (
-                <span className="px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider bg-white/5 text-discord-muted border border-white/8">
-                  {t('profile.no_role')}
-                </span>
-              )}
+              )) : <Badge>{t('profile.no_role')}</Badge>}
             </div>
-
-            {memberSince && (
-              <p className="text-discord-muted text-sm flex items-center justify-center md:justify-start gap-2">
-                <Calendar className="w-4 h-4" />
-                {t('profile.member_since').replace('{date}', memberSince || '')}
-              </p>
-            )}
           </div>
+          <div className="rounded-[18px] bg-[var(--lv-active)] px-5 py-4 md:text-right">
+            <p className="text-[12px] font-semibold text-lv-muted">{t('profile.balance_card')}</p>
+            <p className="text-[26px] font-extrabold tracking-[-.04em] text-lv-text">{formatEuros(profile?.balance ?? 0)}</p>
+          </div>
+        </div>
+      </section>
 
-          {/* Balance */}
-          <div className="flex-shrink-0 text-center p-6 rounded-3xl border mt-4 md:mt-16 bg-white/5 backdrop-blur-xl border-white/10 hover:bg-white/10 transition-colors cursor-default">
-            <Wallet className="w-6 h-6 mx-auto mb-2 text-discord-success" />
-            <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">{t('profile.balance_card')}</p>
-            <p className="text-3xl font-black text-white drop-shadow-md">
-              {(profile?.balance ?? 0).toFixed(0)}<span className="text-lg ml-1 text-discord-success">€</span>
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        {/* Survival */}
+        <Card index={1} className="lg:col-span-2">
+          <h3 className="mb-4 text-[15px] font-bold text-lv-text">État physique</h3>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {SURVIVAL.map(stat => {
+              const v = Math.max(0, Math.min(100, stat.value))
+              const low = v <= 20
+              return (
+                <li key={stat.label}>
+                  <div className="mb-1.5 flex items-center justify-between text-[13px]">
+                    <span className="flex items-center gap-1.5 text-lv-text-2"><Papicon name={stat.icon} size={16} className="text-lv-muted" /> {stat.label}</span>
+                    <span className={low ? 'font-bold text-lv-negative' : 'font-semibold text-lv-text'}>{v}%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--lv-active)]" role="meter" aria-valuenow={v} aria-valuemin={0} aria-valuemax={100} aria-label={stat.label}>
+                    <div className="h-full rounded-full" style={{ width: `${v}%`, background: low ? 'var(--lv-negative)' : 'var(--lv-gradient)' }} />
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Card>
+
+        {/* Income */}
+        <Card index={2}>
+          <h3 className="mb-4 text-[15px] font-bold text-lv-text">{t('profile.weekly_income')}</h3>
+          {salaryRoles.length + pocketRoles.length > 0 ? (
+            <>
+              <ul className="space-y-2 text-[14px]">
+                {salaryRoles.map(r => (
+                  <li key={r.id + 'sal'} className="flex items-center justify-between gap-3">
+                    <span className="truncate text-lv-text-2">{t('profile.salary').replace('{role}', r.name)}</span>
+                    <span className="font-bold text-lv-positive">{formatEuros((r as any).salary_amount)}</span>
+                  </li>
+                ))}
+                {pocketRoles.map(r => (
+                  <li key={r.id + 'pock'} className="flex items-center justify-between gap-3">
+                    <span className="truncate text-lv-text-2">{t('profile.pocket_money').replace('{role}', r.name)}</span>
+                    <span className="font-bold text-lv-positive">{formatEuros((r as any).pocket_money)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 border-t border-lv-line pt-3 text-[13px] text-lv-muted">
+                {t('profile.next_payment')} : <strong className="capitalize text-lv-text">{nextPayment}</strong>
+              </p>
+            </>
+          ) : (
+            <p className="text-[14px] text-lv-muted">Aucun revenu hebdomadaire pour tes rôles.</p>
+          )}
+        </Card>
+      </div>
+
+      {/* Stats */}
+      <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+        {STATS.map((stat, i) => (
+          <Card key={stat.label} index={3 + i}>
+            <Papicon name={stat.icon} size={20} className="text-lv-accent" />
+            <p className="mt-3 text-[24px] font-extrabold tracking-[-.03em] text-lv-text">
+              {loading ? <Skeleton className="h-7 w-14" /> : stat.value}
             </p>
-          </div>
-        </div>
-      </TiltCard>
-
-      {/* Survival Stats (Faim, Soif, Fatigue, Hygiène, Santé) */}
-      <div className="glass-card animate-fadeIn" style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
-        <h3 className="text-xs font-black text-discord-muted uppercase tracking-widest mb-6 flex items-center gap-2">
-          <Activity className="w-4 h-4 text-discord-error" />
-          État Physique & Survie
-        </h3>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
-          {[
-            { label: 'Faim', value: (profile as any)?.hunger ?? 100, icon: Flame, color: '#FEE75C' },
-            { label: 'Soif', value: (profile as any)?.thirst ?? 100, icon: Droplets, color: '#5865F2' },
-            { label: 'Fatigue', value: (profile as any)?.fatigue ?? 100, icon: Coffee, color: '#A855F7' },
-            { label: 'Hygiène', value: (profile as any)?.hygiene ?? 100, icon: Sparkles, color: '#2DD4BF' },
-            { label: 'Santé', value: (profile as any)?.health ?? 100, icon: Heart, color: '#ED4245' }
-          ].map((stat, i) => (
-            <div key={i} className="flex flex-col gap-2 group">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-discord-muted flex items-center gap-1.5 uppercase tracking-wider">
-                  <stat.icon className="w-3.5 h-3.5 transition-transform group-hover:scale-125" style={{ color: stat.color }} />
-                  {stat.label}
-                </span>
-                <span className="text-xs font-black text-white">{stat.value}%</span>
-              </div>
-              <div className="h-2.5 w-full bg-white/5 rounded-full overflow-hidden relative shadow-inner">
-                <div 
-                  className={clsx("absolute top-0 left-0 h-full rounded-full transition-all duration-1000 ease-out", stat.value <= 20 ? "animate-pulse" : "")}
-                  style={{ 
-                    width: `${Math.max(0, Math.min(100, stat.value))}%`,
-                    background: `linear-gradient(90deg, ${stat.color}88, ${stat.color})`,
-                    boxShadow: `0 0 10px ${stat.color}55`
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+            <p className="text-[13px] text-lv-muted">{stat.label}</p>
+          </Card>
+        ))}
       </div>
 
-      {/* Salary info — only if roles have salary */}
-      {roles.some(r => (r as any).salary_amount > 0 || (r as any).pocket_money > 0) && (
-        <div className="glass-card animate-fadeIn" style={{ borderColor: 'rgba(87,242,135,0.15)' }}>
-          <h3 className="text-xs font-black text-discord-muted uppercase tracking-widest mb-4 flex items-center gap-2">
-            <Wallet className="w-4 h-4 text-discord-success" />
-            {t('profile.weekly_income')}
-          </h3>
-          <div className="flex flex-wrap gap-4 items-center">
-            {roles.filter(r => (r as any).salary_amount > 0).map(r => (
-              <div key={r.id + 'sal'} className="flex items-center gap-2">
-                <span className="text-xs px-2 py-1 rounded-lg font-bold"
-                  style={{ background: `${r.color || '#5865F2'}20`, color: r.color || '#5865F2' }}>
-                  {t('profile.salary').replace('{role}', r.name)}
-                </span>
-                <span className="font-black text-discord-success">{(r as any).salary_amount} €</span>
-              </div>
-            ))}
-            {roles.filter(r => (r as any).pocket_money > 0).map(r => (
-              <div key={r.id + 'pock'} className="flex items-center gap-2">
-                <span className="text-xs px-2 py-1 rounded-lg font-bold"
-                  style={{ background: `${r.color || '#5865F2'}20`, color: r.color || '#5865F2' }}>
-                  {t('profile.pocket_money').replace('{role}', r.name)}
-                </span>
-                <span className="font-black" style={{ color: '#FEE75C' }}>{(r as any).pocket_money} €</span>
-              </div>
-            ))}
-            <div className="ml-auto text-right">
-              <p className="text-[10px] text-discord-muted uppercase tracking-widest">{t('profile.next_payment')}</p>
-              <p className="text-sm font-black text-white">
-                {(profile as any)?.last_salary
-                  ? (() => {
-                    const next = new Date((profile as any).last_salary)
-                    next.setDate(next.getDate() + 7)
-                    return next > new Date()
-                      ? `${next.toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'short' })}`
-                      : t('profile.available')
-                  })()
-                  : t('profile.available')
-                }
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {([
-          { icon: MessageCircle, label: t('profile.stats.posts'), value: stats.posts, hex: '#5865F2' },
-          { icon: ShoppingBag, label: t('profile.stats.purchases'), value: stats.purchases, hex: '#57F287' },
-          { icon: Gamepad2, label: t('profile.stats.casino_wins'), value: stats.casinoWins, hex: '#FEE75C' },
-          { icon: Trophy, label: t('profile.stats.total_won'), value: `${stats.totalWon.toFixed(0)} €`, hex: '#57F287' },
-        ] as const).map((stat, i) => {
-          const Icon = stat.icon
-          return (
-            <div
-              key={i}
-              className="glass-card group hover:scale-[1.03] transition-transform cursor-default animate-fadeIn"
-              style={{ animationDelay: `${i * 60}ms` }}
-            >
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3 transition-colors"
-                style={{ background: `${stat.hex}18` }}>
-                <Icon className="w-5 h-5" style={{ color: stat.hex }} />
-              </div>
-              <p className="text-2xl font-black text-white">
-                {loading
-                  ? <span className="inline-block w-14 h-7 bg-white/10 rounded-lg animate-pulse" />
-                  : stat.value
-                }
-              </p>
-              <p className="text-[10px] font-bold text-discord-muted uppercase tracking-widest mt-1">{stat.label}</p>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Bio & Socials */}
-      <div className="glass-card animate-fadeIn mt-4">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-xs font-black text-discord-muted uppercase tracking-widest flex items-center gap-2">
-            <Edit3 className="w-4 h-4 text-discord-blurple" />
-            {t('profile.bio_socials')} & Personnalisation
-          </h3>
-          <button 
-            onClick={() => editing ? handleSave() : setEditing(true)}
-            disabled={saving}
-            className={clsx(
-              "flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black transition-all",
-              editing ? "bg-discord-success text-white" : "bg-white/5 text-discord-muted hover:text-white hover:bg-white/10"
+      {/* Bio, socials, banner */}
+      <Card index={7} className="mt-4">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h3 className="text-[15px] font-bold text-lv-text">{t('profile.bio_socials')}</h3>
+          <div className="flex gap-2">
+            {editing && (
+              <button onClick={() => setEditing(false)} className="btn btn-ghost" disabled={saving}>Annuler</button>
             )}
-          >
-            {editing ? (saving ? t('profile.saving') : <><Save size={14} /> {t('profile.save')}</>) : <><Edit3 size={14} /> {t('profile.edit')}</>}
-          </button>
+            <button
+              onClick={() => (editing ? handleSave() : setEditing(true))}
+              disabled={saving}
+              className={clsx('btn', editing ? 'btn-primary' : 'btn-ghost')}
+            >
+              <Papicon name={editing ? 'check' : 'pen'} size={16} />
+              {editing ? (saving ? t('profile.saving') : t('profile.save')) : t('profile.edit')}
+            </button>
+          </div>
         </div>
 
         {editing ? (
-          <div className="space-y-6">
-            <div className="mb-6">
-              <h4 className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-3 flex items-center gap-2">
-                <Palette className="w-3.5 h-3.5" /> Personnalisation de la Bannière
-              </h4>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-[13px] font-semibold text-lv-text-2">Bannière</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
                 {[
+                  { id: 'lv', type: 'gradient', value: 'linear-gradient(135deg, #000044 0%, #0a1590 55%, #3346ff 100%)', label: 'LunaVerse' },
                   { id: 'grad1', type: 'gradient', value: 'linear-gradient(90deg, #5865F2, #9333EA)', label: 'Blurple' },
                   { id: 'grad2', type: 'gradient', value: 'linear-gradient(90deg, #ED4245, #FEE75C)', label: 'Fire' },
                   { id: 'grad3', type: 'gradient', value: 'linear-gradient(90deg, #2DD4BF, #5865F2)', label: 'Ocean' },
                   { id: 'grad4', type: 'gradient', value: 'linear-gradient(90deg, #18191C, #2C2F33)', label: 'Dark' },
-                  { id: 'fox2', type: 'image', value: '/banners/fox_2.jpg', label: 'Renard Anime' }
+                  { id: 'fox2', type: 'image', value: '/banners/fox_2.jpg', label: 'Renard' },
                 ].map(opt => (
                   <button
                     key={opt.id}
                     onClick={() => setEditBanner(opt.value)}
-                    className={clsx(
-                      "relative h-16 rounded-xl overflow-hidden border-2 transition-all",
-                      editBanner === opt.value ? "border-white scale-105 shadow-[0_0_15px_rgba(255,255,255,0.4)]" : "border-transparent hover:scale-105 opacity-70 hover:opacity-100"
-                    )}
+                    aria-pressed={editBanner === opt.value}
+                    className={clsx('lv-press relative h-14 overflow-hidden rounded-[12px]', editBanner === opt.value ? 'ring-2 ring-white' : 'opacity-75 hover:opacity-100')}
                     style={{ background: opt.type === 'gradient' ? opt.value : `url(${opt.value}) center/cover` }}
                   >
-                    <span className="absolute bottom-1 left-1 bg-black/60 backdrop-blur-md px-1.5 py-0.5 rounded text-[9px] font-bold">{opt.label}</span>
+                    <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">{opt.label}</span>
                   </button>
                 ))}
               </div>
             </div>
-            <div>
-              <label className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-2 block">{t('profile.bio_label')}</label>
-              <textarea 
-                className="glass-input min-h-[100px] py-4"
-                placeholder={t('profile.bio_placeholder')}
-                value={editBio}
-                onChange={e => setEditBio(e.target.value)}
-              />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                { key: 'youtube', icon: Youtube, label: 'YouTube URL' },
-                { key: 'instagram', icon: Instagram, label: 'Instagram URL' },
-                { key: 'tiktok', icon: SiTiktok, label: 'TikTok URL' },
-                { key: 'website', icon: LinkIcon, label: 'Site Web' },
-              ].map(social => (
-                <div key={social.key}>
-                  <label className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-2 block">{social.label}</label>
-                  <div className="relative">
-                    <social.icon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-discord-muted" />
-                    <input 
-                      type="text" 
-                      className="glass-input !pl-12"
-                      placeholder="https://..."
-                      value={(editSocials as any)[social.key]}
-                      onChange={e => setEditSocials(prev => ({ ...prev, [social.key]: e.target.value }))}
-                    />
-                  </div>
-                </div>
+            <Field id="bio" label={t('profile.bio_label')}>
+              <textarea id="bio" className="lv-input min-h-[100px]" placeholder={t('profile.bio_placeholder')} value={editBio} onChange={e => setEditBio(e.target.value)} />
+            </Field>
+            <div className="grid gap-4 md:grid-cols-2">
+              {SOCIALS.map(social => (
+                <Field key={social.key} id={`social-${social.key}`} label={social.label}>
+                  <input
+                    id={`social-${social.key}`}
+                    type="url"
+                    className="lv-input"
+                    placeholder="https://…"
+                    value={(editSocials as any)[social.key]}
+                    onChange={e => setEditSocials(prev => ({ ...prev, [social.key]: e.target.value }))}
+                  />
+                </Field>
               ))}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col md:flex-row gap-8">
-            <div className="flex-1">
-              <p className="text-sm text-white leading-relaxed whitespace-pre-wrap italic">
-                {(profile as any)?.bio || t('profile.no_bio')}
-              </p>
-            </div>
-            <div className="w-full md:w-64 space-y-2">
-              {[
-                { url: (profile as any)?.youtube_url, icon: Youtube, label: 'YouTube', color: '#FF0000' },
-                { url: (profile as any)?.instagram_url, icon: Instagram, label: 'Instagram', color: '#E4405F' },
-                { url: (profile as any)?.tiktok_url, icon: SiTiktok, label: 'TikTok', color: '#00F2FE' },
-                { url: (profile as any)?.website_url, icon: LinkIcon, label: 'Site Web', color: '#5865F2' },
-              ].filter(s => s.url).map((social, i) => (
-                <a 
-                  key={i}
-                  href={social.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 p-3 rounded-2xl bg-white/2 hover:bg-white/5 border border-white/5 transition-all group"
-                >
-                  <social.icon className="w-4 h-4 transition-transform group-hover:scale-110" style={{ color: social.color }} />
-                  <span className="text-xs font-bold text-white flex-1">{social.label}</span>
-                  <ExternalLink className="w-3 h-3 opacity-20 group-hover:opacity-100" />
+          <div className="flex flex-col gap-6 md:flex-row">
+            <p className="flex-1 whitespace-pre-wrap text-[14px] leading-relaxed text-lv-text-2 [overflow-wrap:anywhere]">
+              {p?.bio || <span className="text-lv-muted">{t('profile.no_bio')}</span>}
+            </p>
+            <div className="w-full space-y-1 md:w-64">
+              {SOCIALS.filter(s => s.url).map(social => (
+                <a key={social.key} href={social.url} target="_blank" rel="noopener noreferrer"
+                  className="lv-press flex min-h-[44px] items-center gap-3 rounded-[12px] px-3 text-[14px] font-semibold text-lv-text hover:bg-[var(--lv-active)]">
+                  <span className="text-lv-muted">{social.icon}</span>
+                  <span className="flex-1">{social.label}</span>
+                  <Papicon name="external-link" size={14} className="text-lv-muted" />
                 </a>
               ))}
-              {![(profile as any)?.youtube_url, (profile as any)?.instagram_url, (profile as any)?.tiktok_url, (profile as any)?.website_url].some(u => u) && (
-                <p className="text-[10px] text-discord-muted italic">{t('profile.no_socials')}</p>
-              )}
+              {!SOCIALS.some(s => s.url) && <p className="text-[13px] text-lv-muted">{t('profile.no_socials')}</p>}
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
-      {/* Discord Info */}
-      <div className="glass-card animate-fadeIn">
-        <h3 className="text-xs font-black text-discord-muted uppercase tracking-widest mb-4 flex items-center gap-2">
-          <User className="w-4 h-4 text-discord-blurple" />
-          {t('profile.discord_info')}
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Discord */}
+      <Card index={8} className="mt-4">
+        <h3 className="mb-4 text-[15px] font-bold text-lv-text">{t('profile.discord_info')}</h3>
+        <dl className="grid gap-3 md:grid-cols-3">
           {[
             { label: t('profile.username'), value: profile?.username },
             { label: t('profile.discord_id'), value: profile?.discord_id },
-            {
-              label: t('profile.last_activity'), value: (profile as any)?.updated_at
-                ? new Date((profile as any).updated_at).toLocaleString(dateLocale)
-                : t('profile.today')
-            },
-          ].map((info, i) => (
-            <div key={i} className="p-3 rounded-2xl border" style={{ background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.06)' }}>
-              <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">{info.label}</p>
-              <p className="text-white font-bold text-sm truncate">{info.value || '—'}</p>
+            { label: t('profile.last_activity'), value: p?.updated_at ? new Date(p.updated_at).toLocaleString(dateLocale) : t('profile.today') },
+          ].map(info => (
+            <div key={info.label} className="rounded-[14px] bg-[var(--lv-active)] px-4 py-3">
+              <dt className="text-[12px] text-lv-muted">{info.label}</dt>
+              <dd className="truncate text-[14px] font-semibold text-lv-text">{info.value || '—'}</dd>
             </div>
           ))}
-        </div>
-      </div>
+        </dl>
+      </Card>
     </div>
   )
 }

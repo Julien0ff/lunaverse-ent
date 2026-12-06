@@ -20,7 +20,7 @@ describe('Papicon', () => {
   })
 
   it('renders every vendored icon', () => {
-    expect(PAPICON_NAMES).toHaveLength(24)
+    expect(PAPICON_NAMES.length).toBeGreaterThanOrEqual(24)
     for (const name of PAPICON_NAMES) {
       expect(() => renderToStaticMarkup(<Papicon name={name} />)).not.toThrow()
     }

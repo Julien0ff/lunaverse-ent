@@ -56,5 +56,5 @@ export function NavLink({ item, pathname, badge = 0, onNavigate }: {
 }
 
 export function GroupTitle({ children }: { children: React.ReactNode }) {
-  return <p className="px-3 mb-1 mt-5 first:mt-0 text-[11px] font-semibold uppercase tracking-[.08em] text-lv-muted">{children}</p>
+  return <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[.08em] text-lv-muted">{children}</p>
 }

@@ -31,21 +31,22 @@ export default function Sidebar({ unreadCount = 0 }: { unreadCount?: number }) {
           <NotificationCenter />
         </div>
 
-        <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto no-scrollbar px-3 pb-3">
+        <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto no-scrollbar px-3 pb-3 pt-2 space-y-6">
           {NAV_GROUPS.map(group => (
-            <div key={group.title}>
+            <div key={group.title} className="space-y-0.5">
               <GroupTitle>{group.title}</GroupTitle>
               {group.items.map(item => (
                 <NavLink key={item.href} item={item} pathname={pathname} badge={item.href === '/messages' ? unreadCount : 0} />
               ))}
             </div>
           ))}
-          <div className="my-4 mx-3 h-px bg-lv-line" />
-          {SECONDARY_NAV.map(item => (
-            <NavLink key={item.href} item={item} pathname={pathname} />
-          ))}
+          <div className="space-y-0.5 border-t border-lv-line pt-5">
+            {SECONDARY_NAV.map(item => (
+              <NavLink key={item.href} item={item} pathname={pathname} />
+            ))}
+          </div>
           {admin.length > 0 && (
-            <div>
+            <div className="space-y-0.5">
               <GroupTitle>Admin</GroupTitle>
               {admin.map(item => (
                 <NavLink key={item.href} item={item} pathname={pathname} />

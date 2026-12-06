@@ -377,15 +377,16 @@ a {
 }
 
 /* ─── Inputs ───────────────────────────────────────────────── */
-.glass-input {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
+.glass-input, .lv-input {
+  background: var(--lv-card);
+  border: 1px solid var(--lv-line);
+  border-radius: var(--lv-r-control);
   padding: 0.75rem 1rem;
-  color: white;
-  font-size: 0.9rem;
+  min-height: 44px;
+  color: var(--lv-text);
+  font-size: 0.95rem;
   font-weight: 500;
-  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  transition: border-color var(--lv-fast), box-shadow var(--lv-fast), background var(--lv-fast);
   outline: none;
   width: 100%;
 }
@@ -403,14 +404,18 @@ a {
   padding-left: 3rem;
 }
 
-.glass-input::placeholder {
-  color: var(--discord-muted);
+.glass-input::placeholder, .lv-input::placeholder {
+  color: var(--lv-muted);
 }
 
-.glass-input:focus {
-  border-color: var(--discord-blurple);
-  box-shadow: 0 0 0 3px rgba(88, 101, 242, 0.2);
-  background: rgba(255, 255, 255, 0.07);
+.glass-input:focus, .lv-input:focus {
+  border-color: var(--lv-accent);
+  box-shadow: 0 0 0 3px rgba(51, 70, 255, 0.25);
+  background: var(--lv-card-hover);
+}
+
+select.lv-input option {
+  background-color: var(--lv-card);
 }
 
 select.glass-input option {

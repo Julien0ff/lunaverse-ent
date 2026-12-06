@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { createPortal } from 'react-dom'
+import { Modal } from '@/components/ui/Modal'
+import { Badge } from '@/components/ui/Badge'
 import { Papicon } from '@/components/icons/Papicon'
 import { useNotifications } from '@/context/NotificationContext'
 import { useLanguage } from '@/context/LanguageContext'
@@ -32,102 +33,79 @@ export default function NotificationCenter() {
         )}
       </button>
 
-      {isOpen && mounted && createPortal(
-        <>
-          <div className="fixed inset-0 z-[999] flex items-center justify-center p-4 md:p-8 animate-fadeIn">
-            <div 
-              className="absolute inset-0 bg-black/60 backdrop-blur-md" 
-              onClick={() => setIsOpen(false)} 
-            />
-            <div className="relative w-full max-w-2xl h-[90vh] md:h-[80vh] overflow-hidden glass-card rounded-[2.5rem] !p-0 shadow-[0_0_100px_rgba(0,0,0,0.5)] z-[1000] flex flex-col border border-white/10">
-              <div className="p-8 border-b border-white/10 flex items-center justify-between bg-white/5">
-                <h3 className="text-2xl font-black text-white flex items-center gap-4">
-                  <Papicon name="bell" size={32} className="text-lv-accent" /> {t('nav.notifications_center') || 'Centre de Notifications'}
-                </h3>
-                <button onClick={() => setIsOpen(false)} className="w-12 h-12 flex items-center justify-center rounded-2xl bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white transition-all">
-                  <Papicon name="cross" size={24} />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto custom-scrollbar">
-                {notifications.length === 0 ? (
-                  <div className="p-12 text-center flex flex-col items-center gap-3">
-                    <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center text-discord-muted">
-                      <Papicon name="bell" size={24} />
-                    </div>
-                    <p className="text-sm font-bold text-discord-muted">Aucune notification</p>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-white/5">
-                    {notifications.map((notif) => (
-                      <div 
-                        key={notif.id}
-                        className={clsx(
-                          "p-4 transition-colors relative group",
-                          notif.read ? "opacity-60" : "bg-discord-blurple/5"
-                        )}
-                      >
-                        <div className="flex gap-3">
-                          <div className={`w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 ${
-                            notif.type === 'success' ? 'bg-discord-success' :
-                            notif.type === 'error' ? 'bg-discord-error' :
-                            notif.type === 'money' ? 'bg-amber-400' : 'bg-discord-blurple'
-                          }`} />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-white mb-0.5">{notif.title}</p>
-                            <p className="text-xs text-discord-muted leading-relaxed line-clamp-3">{notif.message}</p>
-                            <p className="text-[10px] text-discord-muted/50 mt-2">
-                              {new Date(notif.created_at).toLocaleString()}
-                            </p>
-                            
-                            {notif.link && (
-                              <button 
-                                onClick={() => window.location.href = notif.link!}
-                                className="mt-2 flex items-center gap-1.5 text-[10px] font-bold text-discord-blurple hover:underline"
-                              >
-                                <Papicon name="external-link" size={12} /> Voir les détails
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          {!notif.read && (
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); markAsRead(notif.id) }}
-                              className="p-1.5 rounded-lg bg-white/5 text-discord-success hover:bg-discord-success/20 transition-all"
-                              title="Marquer comme lu"
-                            >
-                              <Papicon name="check" size={12} />
-                            </button>
-                          )}
-                          <button 
-                            onClick={(e) => { e.stopPropagation(); deleteNotification(notif.id) }}
-                            className="p-1.5 rounded-lg bg-white/5 text-discord-error hover:bg-discord-error/20 transition-all"
-                            title="Supprimer"
-                          >
-                            <Papicon name="cross" size={12} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 border-t border-white/10 bg-white/5 text-center">
-                <button 
-                  onClick={() => setIsOpen(false)}
-                  className="text-[10px] font-black text-discord-muted hover:text-white uppercase tracking-widest"
-                >
-                  Fermer le centre
-                </button>
-              </div>
-            </div>
+      <Modal
+        open={isOpen}
+        onClose={() => setIsOpen(false)}
+        size="md"
+        title={
+          <span className="flex items-center gap-2">
+            {t('nav.notifications_center') || 'Notifications'}
+            {unreadCount > 0 && <Badge tone="accent">{unreadCount} non lue{unreadCount > 1 ? 's' : ''}</Badge>}
+          </span>
+        }
+      >
+        {notifications.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 py-12 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-lv-card text-lv-muted">
+              <Papicon name="bell" size={26} />
+            </span>
+            <p className="text-[15px] font-semibold text-lv-text">Tout est calme</p>
+            <p className="text-[13px] text-lv-muted">Tes notifications apparaîtront ici.</p>
           </div>
-        </>,
-        document.body
-      )}
+        ) : (
+          <ul className="-mx-2 space-y-1">
+            {notifications.map(notif => (
+              <li
+                key={notif.id}
+                className={clsx('flex gap-3 rounded-[16px] p-3', notif.read ? 'opacity-70' : 'bg-lv-card')}
+              >
+                <span
+                  aria-hidden="true"
+                  className={clsx(
+                    'mt-2 h-2 w-2 flex-shrink-0 rounded-full',
+                    notif.read ? 'bg-transparent' :
+                    notif.type === 'success' ? 'bg-[var(--lv-positive)]' :
+                    notif.type === 'error' ? 'bg-[var(--lv-negative)]' :
+                    notif.type === 'money' ? 'bg-[#FEE75C]' : 'bg-[var(--lv-accent)]'
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold text-lv-text [overflow-wrap:anywhere]">{notif.title}</p>
+                  <p className="mt-0.5 text-[13px] leading-relaxed text-lv-text-2 line-clamp-3 [overflow-wrap:anywhere]">{notif.message}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-lv-muted">
+                    <time dateTime={notif.created_at}>
+                      {new Date(notif.created_at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                    </time>
+                    {notif.link && (
+                      <button onClick={() => (window.location.href = notif.link!)} className="inline-flex items-center gap-1 font-semibold text-lv-accent hover:underline">
+                        Voir <Papicon name="chevron-right" size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-shrink-0 items-start gap-1">
+                  {!notif.read && (
+                    <button
+                      onClick={() => markAsRead(notif.id)}
+                      aria-label="Marquer comme lu"
+                      className="lv-press flex h-11 w-11 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-positive"
+                    >
+                      <Papicon name="check" size={18} />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => deleteNotification(notif.id)}
+                    aria-label="Supprimer"
+                    className="lv-press flex h-11 w-11 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative"
+                  >
+                    <Papicon name="trash" size={18} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
     </div>
   )
 }

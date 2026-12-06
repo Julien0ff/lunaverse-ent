@@ -65,6 +65,7 @@ export default function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number
             ))}
             {admin.length > 0 && (
               <>
+                <div className="h-4" />
                 <GroupTitle>Admin</GroupTitle>
                 {admin.map(item => (
                   <NavLink key={item.href} item={item} pathname={pathname} onNavigate={() => setOpen(false)} />
