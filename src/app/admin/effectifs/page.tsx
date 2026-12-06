@@ -3,6 +3,11 @@
 import { useState, useEffect } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
 import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Notice } from '@/components/ui/Notice'
 import clsx from 'clsx'
 
 interface Effectif {
@@ -10,6 +15,19 @@ interface Effectif {
   name: string;
   capacity: number;
   total?: number;
+}
+
+/** Free / total seats editor for one line. */
+function Seats({ label, free, total, onFree, onTotal }: { label: string; free: number; total?: number; onFree: (n: number) => void; onTotal: (n: number) => void }) {
+  return (
+    <div className="flex flex-shrink-0 items-center gap-1 rounded-[12px] bg-lv-bg/60 p-1" role="group" aria-label={`Places pour ${label}`}>
+      <input type="number" min="0" inputMode="numeric" value={free} onChange={e => onFree(parseInt(e.target.value) || 0)} aria-label="Places libres" title="Places libres"
+        className="h-9 w-14 rounded-[9px] bg-transparent text-center text-[14px] font-bold tabular-nums text-lv-text outline-none focus:bg-[var(--lv-active)]" />
+      <span className="text-lv-muted">/</span>
+      <input type="number" min="0" inputMode="numeric" value={total ?? 0} onChange={e => onTotal(parseInt(e.target.value) || 0)} aria-label="Places totales" title="Places totales"
+        className="h-9 w-14 rounded-[9px] bg-transparent text-center text-[14px] tabular-nums text-lv-text-2 outline-none focus:bg-[var(--lv-active)]" />
+    </div>
+  )
 }
 
 export default function AdminEffectifsPage() {
@@ -146,197 +164,70 @@ export default function AdminEffectifsPage() {
     setSpecialites(specialites.map(c => c.id === id ? { ...c, [field]: value } : c))
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
+  const tone = feedback.startsWith('✅') || feedback.startsWith('✨') ? 'positive' : feedback.startsWith('❌') ? 'negative' : 'info'
+  const feedbackText = feedback.replace(/^(✅|✨|❌|⏳)\s*/, '')
+
+  const editableList = (title: string, items: Effectif[], add: () => void, update: (id: string, f: 'name' | 'capacity' | 'total', v: any) => void, remove: (id: string) => void, empty: string, index: number) => (
+    <Card index={index}>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-[16px] font-bold text-lv-text">{title} · {items.length}</h2>
+        <button onClick={add} aria-label={`Ajouter à ${title}`} className="flex h-10 w-10 items-center justify-center rounded-xl text-lv-accent hover:bg-[var(--lv-active)]"><Papicon name="plus" size={20} /></button>
+      </div>
+      {items.length === 0 ? <p className="py-4 text-center text-[14px] text-lv-muted">{empty}</p> : (
+        <ul className="space-y-1.5">
+          {items.map(it => (
+            <li key={it.id} className="flex items-center gap-2 rounded-[14px] bg-[var(--lv-active)] p-1.5 pl-2">
+              <input type="text" value={it.name} onChange={e => update(it.id, 'name', e.target.value)} aria-label="Nom" className="h-10 min-w-0 flex-1 rounded-[10px] bg-transparent px-2 text-[14px] font-semibold text-lv-text outline-none focus:bg-lv-bg/60" />
+              <Seats label={it.name} free={it.capacity} total={it.total} onFree={n => update(it.id, 'capacity', n)} onTotal={n => update(it.id, 'total', n)} />
+              <button onClick={() => remove(it.id)} aria-label={`Supprimer ${it.name}`} className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-lv-muted hover:bg-lv-card-hover hover:text-lv-negative"><Papicon name="trash" size={16} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+
+  if (loading) return (
+    <div>
+      <Skeleton className="mb-6 h-10 w-64 rounded-xl" />
+      <div className="grid gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-64 rounded-[var(--lv-r-card)]" />)}</div>
+    </div>
+  )
 
   return (
-    <div className="space-y-6 lv-rise w-full">
-      <div>
-        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Effectifs & Professeurs
-        </h1>
-        <p className="text-lv-muted mt-2">Gérez les places disponibles par matière et déployez la liste publiquement.</p>
-      </div>
+    <div>
+      <PageHeader
+        title="Effectifs"
+        subtitle="Places disponibles par matière et par poste, publiées sur Discord. Les nombres se lisent « libres / totales »."
+        actions={<>
+          <button onClick={handleSave} disabled={saving} className="btn btn-ghost disabled:opacity-50">{saving ? <Spinner /> : 'Enregistrer'}</button>
+          <button onClick={handleDeploy} disabled={deploying} className="btn btn-primary disabled:opacity-50">{deploying ? <Spinner /> : <Papicon name="arrow-right-up" size={18} />} Publier sur Discord</button>
+        </>}
+      />
+      {feedback && <Notice tone={tone} className="mb-4">{feedbackText}</Notice>}
 
-      {feedback && (
-        <div className={clsx(
- "p-4 rounded-xl font-bold flex items-center gap-2",
- feedback.includes('✅') || feedback.includes('✨') ? "bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent" : "bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
- )}>
-          {feedback.includes('✅') || feedback.includes('✨') ? <Papicon name="check" size={20} /> : <Papicon name="info" size={20} />}
-          {feedback}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        
-        {/* Paramètres & Boutons */}
-        <div className="glass-card p-6 space-y-6 self-start">
-          <h3 className="text-lg font-bold text-lv-text flex items-center gap-2">
-            Configuration Discord
-          </h3>
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">ID du Salon (Effectifs)</label>
-            <input
-              type="text"
-              value={salonDiscord}
-              onChange={e => setSalonDiscord(e.target.value)}
-              placeholder="123456789..."
-              className="lv-input w-full"
-            />
-            <p className="text-xs text-lv-muted">Le message sera envoyé et mis à jour dans ce salon.</p>
-          </div>
-          
-          <div className="flex gap-4 pt-4">
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text flex-1 py-3 font-bold flex items-center justify-center gap-2"
-            >
-              {saving ? <Spinner /> : <Papicon name="check" size={20} />}
-              Sauvegarder
-            </button>
-            <button
-              onClick={handleDeploy}
-              disabled={deploying}
-              className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text flex-1 py-3 font-bold flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)] disabled:opacity-50 disabled:shadow-none"
-            >
-              {deploying ? <Spinner /> : <Papicon name="arrow-right-up" size={20} />}
-              Déployer
-            </button>
-          </div>
-        </div>
-
-        {/* Personnel Scolaire */}
-        <div className="glass-card p-6 space-y-6">
-          <div className="flex items-center justify-between border-b border-lv-line pb-4">
-            <h3 className="text-lg font-bold text-lv-text">Personnel Scolaire</h3>
-            <button onClick={addPersonnel} className="p-2 rounded-xl bg-[rgba(126,224,168,.12)] text-lv-positive hover:bg-[rgba(126,224,168,.12)] transition-colors">
-              <Papicon name="plus" size={20} />
-            </button>
-          </div>
-          <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
-            {personnel.length === 0 && <p className="text-lv-muted italic text-center py-4">Aucun personnel enregistré.</p>}
-            {personnel.map(p => (
-              <div key={p.id} className="flex gap-2 items-center bg-lv-bg/60 p-2 rounded-xl border border-lv-line">
-                <input 
-                  type="text" 
-                  value={p.name} 
-                  onChange={e => updatePersonnel(p.id, 'name', e.target.value)}
-                  className="lv-input flex-1 min-w-0"
-                  placeholder="Nom du rôle"
-                />
-                <div className="flex items-center gap-1 shrink-0">
-                  <input 
-                    type="number" 
-                    value={p.capacity} 
-                    onChange={e => updatePersonnel(p.id, 'capacity', parseInt(e.target.value) || 0)}
-                    className="lv-input !w-14 !px-1 text-center font-mono"
-                    min="0"
-                    title="Places libres"
-                  />
-                  <span className="text-lv-muted font-bold text-sm">/</span>
-                  <input 
-                    type="number" 
-                    value={p.total} 
-                    onChange={e => updatePersonnel(p.id, 'total', parseInt(e.target.value) || 0)}
-                    className="lv-input !w-14 !px-1 text-center font-mono"
-                    min="0"
-                    title="Places totales"
-                  />
-                </div>
-                <button onClick={() => removePersonnel(p.id)} className="p-2 text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-lg shrink-0">
-                  <Papicon name="trash" size={20} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Matières Classiques */}
-        <div className="glass-card p-6 space-y-6">
-          <div className="flex items-center justify-between border-b border-lv-line pb-4">
-            <h3 className="text-lg font-bold text-lv-text">Matières Classiques</h3>
-            <button onClick={addClassique} className="p-2 rounded-xl bg-[rgba(126,224,168,.12)] text-lv-positive hover:bg-[rgba(126,224,168,.12)] transition-colors">
-              <Papicon name="plus" size={20} />
-            </button>
-          </div>
-          
-          <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
-            {classiques.length === 0 && <p className="text-lv-muted italic text-center py-4">Aucune matière enregistrée.</p>}
-            {classiques.map(c => (
-              <div key={c.id} className="flex gap-2 items-center bg-lv-bg/60 p-2 rounded-xl border border-lv-line">
-                <input 
-                  type="text" 
-                  value={c.name} 
-                  onChange={e => updateClassique(c.id, 'name', e.target.value)}
-                  className="lv-input flex-1 min-w-0"
-                  placeholder="Nom de la matière"
-                />
-                <div className="flex items-center gap-1 shrink-0">
-                  <input 
-                    type="number" 
-                    value={c.capacity} 
-                    onChange={e => updateClassique(c.id, 'capacity', parseInt(e.target.value) || 0)}
-                    className="lv-input !w-14 !px-1 text-center font-mono"
-                    min="0"
-                    title="Places libres"
-                  />
-                  <span className="text-lv-muted font-bold text-sm">/</span>
-                  <input 
-                    type="number" 
-                    value={c.total} 
-                    onChange={e => updateClassique(c.id, 'total', parseInt(e.target.value) || 0)}
-                    className="lv-input !w-14 !px-1 text-center font-mono"
-                    min="0"
-                    title="Places totales"
-                  />
-                </div>
-                <button onClick={() => removeClassique(c.id)} className="p-2 text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-lg shrink-0">
-                  <Papicon name="trash" size={20} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Spécialités (Read-only names, editable capacities) */}
-        <div className="glass-card p-6 space-y-6">
-          <div className="border-b border-lv-line pb-4">
-            <h3 className="text-lg font-bold text-lv-text">Spécialités / Options</h3>
-            <p className="text-xs text-lv-muted mt-1">La liste est générée depuis l'onglet d'administration des spécialités.</p>
-          </div>
-          
-          <div className="space-y-3 max-h-[400px] overflow-y-auto custom-scrollbar pr-2">
-            {specialites.length === 0 && <p className="text-lv-muted italic text-center py-4">Aucune spécialité trouvée.</p>}
-            {specialites.map(s => (
-              <div key={s.id} className="flex gap-3 items-center bg-lv-bg/60 p-2 rounded-xl border border-lv-line">
-                <div className="flex-1 px-3 text-lv-text font-medium">{s.name}</div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <input 
-                    type="number" 
-                    value={s.capacity} 
-                    onChange={e => updateSpecialite(s.id, 'capacity', parseInt(e.target.value) || 0)}
-                    className="lv-input !w-14 !px-1 text-center font-mono bg-[var(--lv-active)]"
-                    min="0"
-                    title="Places libres"
-                  />
-                  <span className="text-lv-muted font-bold text-sm">/</span>
-                  <input 
-                    type="number" 
-                    value={s.total} 
-                    onChange={e => updateSpecialite(s.id, 'total', parseInt(e.target.value) || 0)}
-                    className="lv-input !w-14 !px-1 text-center font-mono bg-[var(--lv-active)]"
-                    min="0"
-                    title="Places totales"
-                  />
-                </div>
-              </div>
-            ))}
-            <p className="text-[10px] text-[#FEE75C] text-center mt-4">⚠️ Pensez à "Sauvegarder" avant de déployer !</p>
-          </div>
-        </div>
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <Card index={0}>
+          <Field id="eff-channel" label="Salon Discord des effectifs" hint="Publier enregistre d’abord, puis envoie ou met à jour le message dans ce salon.">
+            <input id="eff-channel" type="text" inputMode="numeric" value={salonDiscord} onChange={e => setSalonDiscord(e.target.value)} placeholder="123456789012345678" className="lv-input font-mono" />
+          </Field>
+        </Card>
+        {editableList('Personnel', personnel, addPersonnel, updatePersonnel, removePersonnel, 'Aucun poste enregistré.', 1)}
+        {editableList('Matières', classiques, addClassique, updateClassique, removeClassique, 'Aucune matière enregistrée.', 2)}
+        <Card index={3}>
+          <h2 className="text-[16px] font-bold text-lv-text">Spécialités · {specialites.length}</h2>
+          <p className="mb-3 text-[13px] text-lv-muted">La liste vient de la page Options ; seules les places se règlent ici.</p>
+          {specialites.length === 0 ? <p className="py-4 text-center text-[14px] text-lv-muted">Aucune spécialité.</p> : (
+            <ul className="space-y-1.5">
+              {specialites.map(sp => (
+                <li key={sp.id} className="flex items-center gap-2 rounded-[14px] bg-[var(--lv-active)] p-1.5 pl-4">
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-lv-text">{sp.name}</span>
+                  <Seats label={sp.name} free={sp.capacity} total={sp.total} onFree={n => updateSpecialite(sp.id, 'capacity', n)} onTotal={n => updateSpecialite(sp.id, 'total', n)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   )

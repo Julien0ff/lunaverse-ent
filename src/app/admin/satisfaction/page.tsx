@@ -4,6 +4,13 @@ import { useState, useEffect, useMemo } from 'react'
 import { useLanguage } from '@/context/LanguageContext'
 import { Papicon } from '@/components/icons/Papicon'
 import { Spinner } from '@/components/ui/Spinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Field } from '@/components/ui/Field'
+import { Tabs } from '@/components/ui/Tabs'
+import { Modal } from '@/components/ui/Modal'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { EmptyBlock } from '@/components/ui/EmptyBlock'
 import Link from 'next/link'
 import clsx from 'clsx'
 
@@ -106,238 +113,133 @@ export default function SatisfactionListPage() {
     }
   }, [completed])
 
+  const who = (f: any) => f.profile?.nickname_rp || f.profile?.username || f.target_username || (f.target_discord_id === 'pending_selection' ? 'Cible à définir' : f.target_discord_id) || 'Nouveau questionnaire'
+  const avatar = (f: any) => f.profile?.avatar_url
+    // eslint-disable-next-line @next/next/no-img-element
+    ? <img src={f.profile.avatar_url} alt="" className="h-10 w-10 flex-shrink-0 rounded-full object-cover" />
+    : <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[var(--lv-active)] text-[14px] font-bold uppercase text-lv-text-2">{f.target_username?.[0] || f.profile?.username?.[0] || '?'}</span>
+
   const renderList = (list: any[]) => {
-    if (loading) return <div className="p-8 text-center text-lv-muted animate-pulse font-bold">Chargement...</div>
-    if (list.length === 0) {
-      return (
-        <div className="p-16 text-center">
-          <Papicon name="paper" size={64} className="text-lv-text/10 mx-auto mb-4" />
-          <p className="text-lv-text font-bold text-lg">Aucun questionnaire</p>
-        </div>
-      )
-    }
+    if (loading) return <div className="space-y-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-[68px] rounded-[18px]" />)}</div>
+    if (list.length === 0) return <EmptyBlock icon="paper" title="Aucun questionnaire" />
     return (
-      <div className="flex flex-col gap-2">
-        {list.map(f => (
-          <Link 
-            key={f.id} 
-            href={`/admin/satisfaction/${f.id}`}
-            className="flex items-center justify-between p-4 rounded-xl bg-[var(--lv-active)] hover:bg-[var(--lv-active)] border border-transparent hover:border-lv-line transition-all group"
-          >
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-3">
-                {f.profile?.avatar_url ? (
-                  <img src={f.profile.avatar_url} alt="" className="w-8 h-8 rounded-full" />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-[var(--lv-accent)] flex items-center justify-center text-xs font-bold text-lv-text">
-                    {f.target_username?.[0] || f.profile?.username?.[0] || '?'}
-                  </div>
-                )}
-                <span className="text-lg font-bold text-lv-text">{f.profile?.nickname_rp || f.profile?.username || f.target_username || (f.target_discord_id === 'pending_selection' ? 'Cible à définir' : f.target_discord_id) || 'Nouveau Questionnaire'}</span>
+      <ul className="space-y-2">
+        {list.map((f, i) => (
+          <li key={f.id} className="lv-rise" style={{ '--i': Math.min(i, 10) } as React.CSSProperties}>
+            <Link href={`/admin/satisfaction/${f.id}`} className="lv-press flex min-h-[68px] items-center gap-3 rounded-[18px] bg-lv-card px-4 py-3 hover:bg-lv-card-hover">
+              {avatar(f)}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-semibold text-lv-text">{who(f)}</p>
+                <p className="text-[13px] text-lv-muted">Créé le {new Date(f.created_at).toLocaleDateString('fr-FR')}</p>
               </div>
-              <div className="text-xs text-lv-muted flex items-center gap-2">
-                <span>Créé le {new Date(f.created_at).toLocaleDateString()}</span>
-              </div>
-            </div>
-            <div className="w-8 h-8 rounded-full bg-[var(--lv-active)] flex items-center justify-center group-hover:bg-[var(--lv-accent)] group-hover:text-lv-text transition-colors">
-              <Papicon name="chevron-right" size={16} />
-            </div>
-          </Link>
+              <Papicon name="chevron-right" size={18} className="text-lv-muted" />
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
     )
   }
 
+  const Bar = ({ label, value, max = 100, suffix = '%' }: { label: string; value: number; max?: number; suffix?: string }) => (
+    <div>
+      <div className="mb-1.5 flex justify-between text-[14px]"><span className="text-lv-text-2">{label}</span><span className="font-bold tabular-nums text-lv-text">{value}{suffix}</span></div>
+      <div className="h-2 overflow-hidden rounded-full bg-[var(--lv-active)]"><div className="h-full rounded-full bg-[var(--lv-accent)]" style={{ width: `${(value / max) * 100}%` }} /></div>
+    </div>
+  )
+  const written = completed.filter(f => f.q_ent_likes || f.q_ent_improvements || f.q_pronote_exp)
+
   return (
-    <div className=" max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 lv-rise">
-        <div>
-          <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
-Questionnaires de Satisfaction
-          </h1>
-          <p className="text-lv-muted mt-2 font-medium">Recueillez et analysez les retours des utilisateurs.</p>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={() => setShowDiscordModal(true)} className="btn bg-[var(--lv-active)] text-lv-accent hover:bg-[var(--lv-accent)] hover:text-lv-text px-4 transition-colors">
-            <Papicon name="newspaper" size={20} />
-            Publier sur Discord
-          </button>
-          <button onClick={handleCreate} className="btn btn-primary px-6 hover:-translate-y-1">
-            <Papicon name="plus" size={20} />
-            Nouveau Questionnaire
-          </button>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title="Satisfaction"
+        subtitle="Recueillir et analyser les retours des utilisateurs."
+        actions={<>
+          <button onClick={() => setShowDiscordModal(true)} className="btn btn-ghost"><Papicon name="newspaper" size={18} /> Publier sur Discord</button>
+          <button onClick={handleCreate} className="btn btn-primary"><Papicon name="plus" size={18} /> Nouveau questionnaire</button>
+        </>}
+      />
+      <Tabs
+        label="Questionnaires"
+        className="mb-5"
+        value={activeTab}
+        onChange={setActiveTab}
+        tabs={[
+          { id: 'drafts', label: 'Brouillons', icon: 'paper', count: drafts.length },
+          { id: 'completed', label: 'Terminés', icon: 'check', count: completed.length },
+          { id: 'stats', label: 'Statistiques', icon: 'pie' },
+        ]}
+      />
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 md:gap-4 mb-6">
-        <button 
-          onClick={() => setActiveTab('drafts')}
-          className={clsx("px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-2", 
- activeTab === 'drafts' ? "bg-[var(--lv-accent)] text-lv-text" : "bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]")}
-        >
-          <Papicon name="paper" size={16} /> Brouillons ({drafts.length})
-        </button>
-        <button 
-          onClick={() => setActiveTab('completed')}
-          className={clsx("px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-2", 
- activeTab === 'completed' ? "bg-[rgba(126,224,168,.16)] text-lv-text" : "bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]")}
-        >
-          <Papicon name="check" size={16} /> Terminés ({completed.length})
-        </button>
-        <button 
-          onClick={() => setActiveTab('stats')}
-          className={clsx("px-4 py-2 rounded-lg font-bold transition-all flex items-center gap-2", 
- activeTab === 'stats' ? "bg-[rgba(254,231,92,.14)] text-lv-text" : "bg-[var(--lv-active)] text-lv-muted hover:bg-[var(--lv-active)]")}
-        >
-          <Papicon name="pie" size={16} /> Statistiques
-        </button>
-      </div>
-
-      <div className="glass-card p-2 lv-rise border border-lv-line min-h-[400px]">
-        {activeTab === 'drafts' && renderList(drafts)}
-        {activeTab === 'completed' && renderList(completed)}
-        
-        {activeTab === 'stats' && (
-          <div className="p-6">
-            {!stats ? (
-              <div className="text-center text-lv-muted">Pas assez de données pour les statistiques.</div>
-            ) : (
-              <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="p-6 rounded-xl bg-[var(--lv-active)] border border-lv-line">
-                  <h3 className="text-lg font-bold text-lv-text mb-4">L'Inscription</h3>
-                  <div className="space-y-4">
-                    <div>
-                      <div className="flex justify-between text-xs font-bold text-lv-muted mb-1 uppercase tracking-[.06em]">
-                        <span>Simplicité</span>
-                        <span>{stats.avgRegSimp}/10</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-lv-bg/60 overflow-hidden"><div className="h-full bg-[var(--lv-accent)]" style={{ width: `${(parseFloat(stats.avgRegSimp)/10)*100}%`}}></div></div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-xs font-bold text-lv-muted mb-1 uppercase tracking-[.06em]">
-                        <span>Rapidité</span>
-                        <span>{stats.avgRegSpeed}/10</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-lv-bg/60 overflow-hidden"><div className="h-full bg-[rgba(126,224,168,.16)]" style={{ width: `${(parseFloat(stats.avgRegSpeed)/10)*100}%`}}></div></div>
+      {activeTab === 'drafts' && renderList(drafts)}
+      {activeTab === 'completed' && renderList(completed)}
+      {activeTab === 'stats' && (
+        !stats ? <EmptyBlock icon="pie" title="Pas encore assez de réponses" text="Les statistiques apparaissent dès le premier questionnaire terminé." /> : (
+          <div className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <Card index={0}>
+                <h2 className="mb-4 text-[16px] font-bold text-lv-text">Inscription <span className="font-normal text-lv-muted">· {stats.total} réponse{stats.total > 1 ? 's' : ''}</span></h2>
+                <div className="space-y-4">
+                  <Bar label="Simplicité" value={parseFloat(stats.avgRegSimp)} max={10} suffix=" / 10" />
+                  <Bar label="Rapidité" value={parseFloat(stats.avgRegSpeed)} max={10} suffix=" / 10" />
+                </div>
+              </Card>
+              <Card index={1}>
+                <h2 className="mb-4 text-[16px] font-bold text-lv-text">Pronote</h2>
+                <div className="space-y-4">
+                  <div>
+                    <p className="mb-1.5 text-[14px] text-lv-text-2">Appareil utilisé</p>
+                    <div className="flex h-8 overflow-hidden rounded-[10px] bg-[var(--lv-active)] text-[12px] font-bold text-white">
+                      {stats.pcPercent > 0 && <div className="flex items-center justify-center bg-[var(--lv-accent)]" style={{ width: `${stats.pcPercent}%` }}>Ordinateur {stats.pcPercent} %</div>}
+                      {stats.mobilePercent > 0 && <div className="flex items-center justify-center bg-[#0a1590]" style={{ width: `${stats.mobilePercent}%` }}>Téléphone {stats.mobilePercent} %</div>}
                     </div>
                   </div>
+                  <Bar label="La connexion a marché" value={stats.pronoteWorkedPercent} suffix=" %" />
                 </div>
-
-                <div className="p-6 rounded-xl bg-[var(--lv-active)] border border-lv-line">
-                  <h3 className="text-lg font-bold text-lv-text mb-4">Pronote & Support</h3>
-                  <div className="space-y-4">
-                    <div>
-                      <div className="text-xs font-bold text-lv-muted mb-2 uppercase tracking-[.06em]">Appareil utilisé</div>
-                      <div className="flex h-6 rounded-md overflow-hidden bg-lv-bg/60">
-                        {stats.pcPercent > 0 && <div className="bg-[var(--lv-accent)] flex items-center justify-center text-[10px] font-bold text-lv-text" style={{ width: `${stats.pcPercent}%`}}>PC {stats.pcPercent}%</div>}
-                        {stats.mobilePercent > 0 && <div className="bg-[rgba(254,231,92,.14)] flex items-center justify-center text-[10px] font-bold text-black" style={{ width: `${stats.mobilePercent}%`}}>Mobile {stats.mobilePercent}%</div>}
+              </Card>
+            </div>
+            <Card index={2}>
+              <h2 className="mb-3 text-[16px] font-bold text-lv-text">Derniers retours écrits</h2>
+              {written.length === 0 ? <p className="py-4 text-center text-[14px] text-lv-muted">Aucun retour écrit pour le moment.</p> : (
+                <ul className="divide-y divide-[var(--lv-line)]">
+                  {written.slice(0, 5).map(f => (
+                    <li key={f.id} className="py-4 first:pt-0 last:pb-0">
+                      <div className="mb-2 flex items-center gap-3">
+                        {avatar(f)}
+                        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-lv-text">{f.profile?.nickname_rp || f.profile?.username || f.target_username || 'Anonyme'}</span>
+                        <span className="text-[12px] text-lv-muted">{new Date(f.created_at).toLocaleDateString('fr-FR')}</span>
                       </div>
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-xs font-bold text-lv-muted mb-1 uppercase tracking-[.06em]">
-                        <span>Taux de Réussite Pronote</span>
-                        <span className="text-lv-positive">{stats.pronoteWorkedPercent}%</span>
-                      </div>
-                      <div className="h-2 rounded-full bg-lv-bg/60 overflow-hidden"><div className="h-full bg-[rgba(126,224,168,.16)]" style={{ width: `${stats.pronoteWorkedPercent}%`}}></div></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Derniers Retours Écrits */}
-              <div className="mt-6 p-6 rounded-xl bg-[var(--lv-active)] border border-lv-line">
-                <h3 className="text-lg font-bold text-lv-text mb-4">Derniers retours écrits</h3>
-                <div className="space-y-6">
-                  {completed.filter(f => f.q_ent_likes || f.q_ent_improvements || f.q_pronote_exp).slice(0, 5).map(f => (
-                    <div key={f.id} className="p-4 bg-lv-bg/60 rounded-lg border border-lv-line space-y-3">
-                      <div className="flex items-center gap-2 mb-2">
-                        {f.profile?.avatar_url ? (
-                          <img src={f.profile.avatar_url} alt="" className="w-6 h-6 rounded-full" />
-                        ) : (
-                          <div className="w-6 h-6 rounded-full bg-[var(--lv-accent)] flex items-center justify-center text-[10px] font-bold text-lv-text">
-                            {f.profile?.username?.[0] || f.target_username?.[0] || '?'}
-                          </div>
-                        )}
-                        <span className="text-sm font-bold text-lv-text">{f.profile?.nickname_rp || f.profile?.username || f.target_username || 'Anonyme'}</span>
-                        <span className="text-xs text-lv-muted ml-auto">{new Date(f.created_at).toLocaleDateString()}</span>
-                      </div>
-                      
-                      {f.q_ent_likes && (
-                        <div>
-                          <div className="text-[10px] font-bold text-lv-positive uppercase tracking-[.06em] mb-1">Ce qui plaît</div>
-                          <div className="text-sm text-lv-text-2 italic">"{f.q_ent_likes}"</div>
-                        </div>
-                      )}
-                      {f.q_ent_improvements && (
-                        <div>
-                          <div className="text-[10px] font-bold text-[#FEE75C] uppercase tracking-[.06em] mb-1">Améliorations</div>
-                          <div className="text-sm text-lv-text-2 italic">"{f.q_ent_improvements}"</div>
-                        </div>
-                      )}
-                      {f.q_pronote_exp && (
-                        <div>
-                          <div className="text-[10px] font-bold text-lv-accent uppercase tracking-[.06em] mb-1">Expérience Pronote</div>
-                          <div className="text-sm text-lv-text-2 italic">"{f.q_pronote_exp}"</div>
-                        </div>
-                      )}
-                    </div>
+                      <dl className="space-y-2 text-[14px]">
+                        {[['Ce qui plaît', f.q_ent_likes], ['À améliorer', f.q_ent_improvements], ['Pronote', f.q_pronote_exp]].filter(([, v]) => v).map(([k, v]) => (
+                          <div key={k}><dt className="text-[12px] text-lv-muted">{k}</dt><dd className="text-lv-text-2 [overflow-wrap:anywhere]">« {v} »</dd></div>
+                        ))}
+                      </dl>
+                    </li>
                   ))}
-                  {completed.filter(f => f.q_ent_likes || f.q_ent_improvements || f.q_pronote_exp).length === 0 && (
-                    <div className="text-center text-lv-muted text-sm">Aucun retour écrit pour le moment.</div>
-                  )}
-                </div>
-              </div>
-            </>
-            )}
+                </ul>
+              )}
+            </Card>
           </div>
-        )}
-      </div>
-
-      {showDiscordModal && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm lv-rise">
-          <div className="bg-lv-card border border-lv-line rounded-[18px] w-full max-w-md overflow-hidden lv-rise">
-            <div className="p-5 border-b border-lv-line flex items-center justify-between bg-[var(--lv-active)]">
-              <h3 className="font-bold text-lv-text flex items-center gap-2">
-                <Papicon name="newspaper" size={20} className="text-lv-accent" />
-                Publier sur Discord
-              </h3>
-              <button onClick={() => setShowDiscordModal(false)} className="text-lv-muted hover:text-lv-text">
-                <Papicon name="cross" size={20} />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block mb-2">ID du Salon Discord</label>
-                <input 
-                  type="text" 
-                  value={discordChannelId} 
-                  onChange={e => setDiscordChannelId(e.target.value)} 
-                  placeholder="Ex: 123456789012345678"
-                  className="lv-input w-full"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block mb-2">Message personnalisé (Optionnel)</label>
-                <textarea 
-                  value={discordMessage} 
-                  onChange={e => setDiscordMessage(e.target.value)} 
-                  placeholder="Texte au dessus de l'embed..."
-                  className="lv-input w-full h-20 resize-none"
-                />
-              </div>
-              <button 
-                onClick={handlePublishDiscord} 
-                disabled={publishing}
-                className="btn bg-[var(--lv-accent)] text-lv-text w-full font-bold "
-              >
-                {publishing ? <Spinner /> : <><Papicon name="arrow-right-up" size={20} /> Envoyer l'Annonce</>}
-              </button>
-            </div>
-          </div>
-        </div>
+        )
       )}
+
+      <Modal
+        open={showDiscordModal}
+        onClose={() => setShowDiscordModal(false)}
+        title="Publier sur Discord"
+        footer={<>
+          <button onClick={() => setShowDiscordModal(false)} className="btn btn-ghost">Annuler</button>
+          <button onClick={handlePublishDiscord} disabled={publishing} className="btn btn-primary disabled:opacity-50">{publishing ? <Spinner /> : 'Envoyer l’annonce'}</button>
+        </>}
+      >
+        <div className="space-y-4">
+          <Field id="sat-channel" label="ID du salon Discord">
+            <input id="sat-channel" type="text" inputMode="numeric" value={discordChannelId} onChange={e => setDiscordChannelId(e.target.value)} placeholder="123456789012345678" className="lv-input font-mono" />
+          </Field>
+          <Field id="sat-msg" label="Message (facultatif)" hint="Affiché au-dessus de l’annonce.">
+            <textarea id="sat-msg" value={discordMessage} onChange={e => setDiscordMessage(e.target.value)} className="lv-input min-h-[100px]" />
+          </Field>
+        </div>
+      </Modal>
     </div>
   )
 }
