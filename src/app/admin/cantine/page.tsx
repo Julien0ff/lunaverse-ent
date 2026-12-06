@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Clock, Send, Utensils, Info, CheckCircle2, Loader2, Save, Trash2, CalendarDays, Sparkles, Download } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
 export default function AdminCantinePage() {
@@ -215,24 +216,23 @@ export default function AdminCantinePage() {
     setTimeout(() => setFeedback(''), 4000)
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="w-10 h-10 animate-spin text-discord-blurple" /></div>
+  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
 
   return (
-    <div className="space-y-6 animate-fadeIn max-w-6xl">
+    <div className="space-y-6 lv-rise max-w-6xl">
       <div>
-        <h2 className="text-3xl font-black text-white flex items-center gap-3">
-          <Utensils className="text-discord-blurple w-8 h-8" />
-          Gestion de la Cantine
-        </h2>
-        <p className="text-discord-muted mt-2">Préparez les menus de la semaine et déployez-les sur Discord.</p>
+        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
+Gestion de la Cantine
+        </h1>
+        <p className="text-lv-muted mt-2">Préparez les menus de la semaine et déployez-les sur Discord.</p>
       </div>
 
       {feedback && (
         <div className={clsx(
-          "p-4 rounded-xl font-bold flex items-center gap-2",
-          feedback.includes('✅') ? "bg-discord-success/10 text-discord-success border border-discord-success/20" : "bg-discord-error/10 text-discord-error border border-discord-error/20"
-        )}>
-          {feedback.includes('✅') ? <CheckCircle2 className="w-5 h-5" /> : <Info className="w-5 h-5" />}
+ "p-4 rounded-xl font-bold flex items-center gap-2",
+ feedback.includes('✅') ? "bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent" : "bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
+ )}>
+          {feedback.includes('✅') ? <Papicon name="check" size={20} /> : <Papicon name="info" size={20} />}
           {feedback}
         </div>
       )}
@@ -242,50 +242,50 @@ export default function AdminCantinePage() {
         {/* Colonne Paramètres & Ajout Menu */}
         <div className="lg:col-span-1 space-y-6">
           <div className="glass-card p-6 space-y-6">
-            <h3 className="text-lg font-bold text-white flex items-center gap-2">
-              <Clock className="w-5 h-5 text-amber-500" /> Horaires & Discord
+            <h3 className="text-lg font-bold text-lv-text flex items-center gap-2">
+              <Papicon name="clock" size={20} className="text-[#FEE75C]" /> Horaires & Discord
             </h3>
             
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="text-xs font-bold text-discord-muted uppercase tracking-wider">Ouverture</label>
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-wider">Ouverture</label>
                 <input
                   type="time"
                   value={startTime}
                   onChange={e => setStartTime(e.target.value)}
-                  className="glass-input w-full"
+                  className="lv-input w-full"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-bold text-discord-muted uppercase tracking-wider">Fermeture</label>
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-wider">Fermeture</label>
                 <input
                   type="time"
                   value={endTime}
                   onChange={e => setEndTime(e.target.value)}
-                  className="glass-input w-full"
+                  className="lv-input w-full"
                 />
               </div>
             </div>
 
             <div className="space-y-4">
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest block">Salon Cantine (RP)</label>
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Cantine (RP)</label>
                 <input
                   type="text"
                   value={rpChannelId}
                   onChange={e => setRpChannelId(e.target.value)}
                   placeholder="ID Discord"
-                  className="glass-input w-full"
+                  className="lv-input w-full"
                 />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest block">Salon Annonces Menus</label>
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Annonces Menus</label>
                 <input
                   type="text"
                   value={menuChannelId}
                   onChange={e => setMenuChannelId(e.target.value)}
                   placeholder="ID Discord"
-                  className="glass-input w-full"
+                  className="lv-input w-full"
                 />
               </div>
             </div>
@@ -293,56 +293,56 @@ export default function AdminCantinePage() {
             <button
               onClick={saveSettings}
               disabled={savingSettings}
-              className="btn bg-white/10 hover:bg-white/20 text-white w-full py-3 font-bold flex items-center justify-center gap-2"
+              className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text w-full py-3 font-bold flex items-center justify-center gap-2"
             >
-              {savingSettings ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+              {savingSettings ? <Spinner /> : <Papicon name="check" size={20} />}
               Sauvegarder
             </button>
           </div>
 
           <div className="glass-card p-6">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                <CalendarDays className="w-5 h-5 text-discord-success" /> Ajouter un menu
+              <h3 className="text-lg font-bold text-lv-text flex items-center gap-2">
+                <Papicon name="calendar" size={20} className="text-lv-positive" /> Ajouter un menu
               </h3>
               <button
                 type="button"
                 onClick={generateAI}
                 disabled={generating}
-                className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white text-sm px-3 py-1.5 flex items-center gap-2 rounded-lg"
+                className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text text-sm px-3 py-1.5 flex items-center gap-2 rounded-lg"
                 title="Générer avec l'IA"
               >
-                {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {generating ? <Spinner /> : <Papicon name="sparkles" size={16} />}
                 IA
               </button>
             </div>
             <form onSubmit={addMenu} className="space-y-4">
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest">Date</label>
-                <input type="date" value={menuDate} onChange={e => setMenuDate(e.target.value)} className="glass-input w-full" required />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Date</label>
+                <input type="date" value={menuDate} onChange={e => setMenuDate(e.target.value)} className="lv-input w-full" required />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest">Entrée</label>
-                <input type="text" value={starter} onChange={e => setStarter(e.target.value)} className="glass-input w-full" placeholder="Salade..." />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Entrée</label>
+                <input type="text" value={starter} onChange={e => setStarter(e.target.value)} className="lv-input w-full" placeholder="Salade..." />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest">Plat Principal (Requis)</label>
-                <input type="text" value={main} onChange={e => setMain(e.target.value)} className="glass-input w-full" placeholder="Poulet frites..." required />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Plat Principal (Requis)</label>
+                <input type="text" value={main} onChange={e => setMain(e.target.value)} className="lv-input w-full" placeholder="Poulet frites..." required />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest">Plat secondaire / Accompagnement</label>
-                <input type="text" value={side} onChange={e => setSide(e.target.value)} className="glass-input w-full" placeholder="Riz, Pâtes, ou Camembert..." />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Plat secondaire / Accompagnement</label>
+                <input type="text" value={side} onChange={e => setSide(e.target.value)} className="lv-input w-full" placeholder="Riz, Pâtes, ou Camembert..." />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest">Dessert</label>
-                <input type="text" value={dessert} onChange={e => setDessert(e.target.value)} className="glass-input w-full" placeholder="Tarte aux pommes..." />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Dessert</label>
+                <input type="text" value={dessert} onChange={e => setDessert(e.target.value)} className="lv-input w-full" placeholder="Tarte aux pommes..." />
               </div>
               <div className="space-y-2">
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest">Boisson</label>
-                <input type="text" value={drink} onChange={e => setDrink(e.target.value)} className="glass-input w-full" placeholder="Eau de source, Jus d'orange..." />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">Boisson</label>
+                <input type="text" value={drink} onChange={e => setDrink(e.target.value)} className="lv-input w-full" placeholder="Eau de source, Jus d'orange..." />
               </div>
-              <button type="submit" disabled={addingMenu} className="btn bg-discord-success hover:bg-discord-success/80 text-black w-full py-3 font-bold flex justify-center mt-2">
-                {addingMenu ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Ajouter au planning'}
+              <button type="submit" disabled={addingMenu} className="btn bg-[rgba(126,224,168,.16)] hover:bg-[rgba(126,224,168,.12)] text-black w-full py-3 font-bold flex justify-center mt-2">
+                {addingMenu ? <Spinner /> : 'Ajouter au planning'}
               </button>
             </form>
           </div>
@@ -352,7 +352,7 @@ export default function AdminCantinePage() {
         <div className="lg:col-span-2 space-y-6">
           <div className="glass-card p-6 min-h-[400px] flex flex-col">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-xl font-bold text-white flex items-center gap-3">
+              <h3 className="text-xl font-bold text-lv-text flex items-center gap-3">
                 Menus Prévus
               </h3>
               <div className="flex gap-2">
@@ -375,25 +375,25 @@ export default function AdminCantinePage() {
                     }
                   }}
                   disabled={deploying}
-                  className="btn bg-gray-600 hover:bg-gray-500 text-white px-4 py-2 font-bold flex items-center justify-center gap-2 rounded-lg transition-colors disabled:opacity-50"
+                  className="btn bg-gray-600 hover:bg-gray-500 text-lv-text px-4 py-2 font-bold flex items-center justify-center gap-2 rounded-lg transition-colors disabled:opacity-50"
                 >
                   Déployer Carte
                 </button>
                 <button
                   onClick={exportPronoteCSV}
                   disabled={menus.length === 0}
-                  className="btn bg-white/10 hover:bg-white/20 text-white px-4 py-2 font-bold flex items-center justify-center gap-2 rounded-lg transition-colors border border-white/10 text-xs sm:text-sm disabled:opacity-50"
+                  className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text px-4 py-2 font-bold flex items-center justify-center gap-2 rounded-lg transition-colors border border-lv-line text-xs sm:text-sm disabled:opacity-50"
                   title="Exporter les menus au format CSV compatible avec l'importation Pronote"
                 >
-                  <Download className="w-4 h-4 text-discord-blurple" />
+                  <Papicon name="arrow-left-down" size={16} className="text-lv-accent" />
                   Exporter CSV (Pronote)
                 </button>
                 <button
                   onClick={deployMenu}
                   disabled={deploying || menus.length === 0}
-                  className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-white px-5 py-2 font-bold flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)] disabled:opacity-50 disabled:shadow-none text-xs sm:text-sm"
+                  className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-lv-text px-5 py-2 font-bold flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)] disabled:opacity-50 disabled:shadow-none text-xs sm:text-sm"
                 >
-                  {deploying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  {deploying ? <Spinner /> : <Papicon name="arrow-right-up" size={16} />}
                   Déployer Menu
                 </button>
               </div>
@@ -401,7 +401,7 @@ export default function AdminCantinePage() {
 
             {menus.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center opacity-50">
-                <Utensils className="w-12 h-12 mb-4" />
+                <Papicon name="cutlery" size={48} className="mb-4" />
                 <p>Aucun menu prévu pour le moment.</p>
               </div>
             ) : (
@@ -410,20 +410,20 @@ export default function AdminCantinePage() {
                   const date = new Date(m.menu_date)
                   const dayName = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(date)
                   return (
-                    <div key={m.id} className="p-4 bg-white/5 border border-white/10 rounded-xl flex items-start justify-between group hover:border-white/20 transition-colors">
+                    <div key={m.id} className="p-4 bg-[var(--lv-active)] border border-lv-line rounded-xl flex items-start justify-between group hover:border-lv-line transition-colors">
                       <div>
-                        <h4 className="font-bold text-amber-400 capitalize text-lg mb-2">
+                        <h4 className="font-bold text-[#FEE75C] capitalize text-lg mb-2">
                           {dayName} {date.toLocaleDateString('fr-FR')}
                         </h4>
-                        <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-sm text-gray-300">
-                          {m.starter && <div><span className="text-gray-500 uppercase text-[10px] tracking-widest block">Entrée</span>{m.starter}</div>}
-                          {m.main && <div><span className="text-gray-500 uppercase text-[10px] tracking-widest block">Plat</span>{m.main}</div>}
-                          {m.side && <div><span className="text-gray-500 uppercase text-[10px] tracking-widest block">Fromage</span>{m.side}</div>}
-                          {m.dessert && <div><span className="text-gray-500 uppercase text-[10px] tracking-widest block">Dessert</span>{m.dessert}</div>}
+                        <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-sm text-lv-text-2">
+                          {m.starter && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Entrée</span>{m.starter}</div>}
+                          {m.main && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Plat</span>{m.main}</div>}
+                          {m.side && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Fromage</span>{m.side}</div>}
+                          {m.dessert && <div><span className="text-lv-muted uppercase text-[10px] tracking-[.06em] block">Dessert</span>{m.dessert}</div>}
                         </div>
                       </div>
-                      <button onClick={() => deleteMenu(m.id)} className="p-2 text-discord-error/50 hover:text-discord-error hover:bg-discord-error/10 rounded-lg transition-colors">
-                        <Trash2 className="w-5 h-5" />
+                      <button onClick={() => deleteMenu(m.id)} className="p-2 text-lv-negative/50 hover:text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-lg transition-colors">
+                        <Papicon name="trash" size={20} />
                       </button>
                     </div>
                   )

@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Settings, Save, AlertCircle, Loader2 } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 import { supabase } from '@/lib/supabase'
 
@@ -67,31 +68,31 @@ export default function AdminDiscordPage() {
     }
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="w-10 h-10 animate-spin text-discord-blurple" /></div>
+  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
 
   return (
-    <div className="space-y-6 animate-fadeIn max-w-4xl">
+    <div className="space-y-6 lv-rise max-w-4xl">
       <div>
-        <h2 className="text-3xl font-black text-white flex items-center gap-3">
-          <Settings className="w-8 h-8 text-discord-blurple" /> Intégration Discord
-        </h2>
-        <p className="text-discord-muted mt-2">Configurez les identifiants (IDs) des salons Discord utilisés par l'ENT.</p>
+        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
+Intégration Discord
+        </h1>
+        <p className="text-lv-muted mt-2">Configurez les identifiants (IDs) des salons Discord utilisés par l'ENT.</p>
       </div>
 
       {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-discord-success/10 text-discord-success" : "bg-discord-error/10 text-discord-error")}>
-          <AlertCircle className="w-5 h-5" /> {msg.text}
+        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
+          <Papicon name="alert-circle" size={20} /> {msg.text}
         </div>
       )}
 
-      <div className="p-8 rounded-[40px] bg-white/[0.02] border border-white/5">
+      <div className="p-8 rounded-[40px] bg-white/[0.02] border border-lv-line">
         <div className="space-y-6">
           {DISCORD_CONFIG_KEYS.map((conf) => (
             <div key={conf.key} className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-discord-muted uppercase tracking-wider">{conf.label}</label>
+              <label className="text-xs font-bold text-lv-muted uppercase tracking-wider">{conf.label}</label>
               <input 
                 type="text" 
-                className="glass-input w-full bg-white/5 border-white/10 text-white focus:border-discord-blurple"
+                className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text focus:border-lv-line"
                 placeholder="ID du salon (ex: 123456789...)"
                 value={settings[conf.key] || ''}
                 onChange={(e) => handleChange(conf.key, e.target.value)}
@@ -104,9 +105,9 @@ export default function AdminDiscordPage() {
           <button 
             onClick={handleSave} 
             disabled={saving} 
-            className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white flex items-center gap-2 px-6 font-bold py-3 rounded-xl"
+            className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text flex items-center gap-2 px-6 font-bold py-3 rounded-xl"
           >
-            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+            {saving ? <Spinner /> : <Papicon name="check" size={20} />}
             Enregistrer les salons
           </button>
         </div>

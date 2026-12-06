@@ -2,11 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/context/AuthContext'
-import {
-  Sparkles, BookOpen, MessageSquare, Users, Gamepad2,
-  ShoppingCart, ChevronRight, ChevronLeft, X, Rocket,
-  Shield, Heart, Utensils, Star
-} from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
 
 interface OnboardingStep {
   icon: React.ReactNode
@@ -20,7 +16,7 @@ interface OnboardingStep {
 
 const STEPS: OnboardingStep[] = [
   {
-    icon: <Sparkles className="w-10 h-10" />,
+    icon: <Papicon name="sparkles" size={40} />,
     title: 'Bienvenue sur LunaVerse',
     subtitle: 'Votre ENT nouvelle génération',
     description: 'LunaVerse est un Environnement Numérique de Travail immersif et ludique, conçu pour transformer votre expérience scolaire en une aventure unique. Connectez-vous, échangez et progressez dans un univers RP intégré.',
@@ -28,47 +24,47 @@ const STEPS: OnboardingStep[] = [
     accentColor: '#5865F2',
   },
   {
-    icon: <BookOpen className="w-10 h-10" />,
+    icon: <Papicon name="paper" size={40} />,
     title: 'Le Projet LunaVerse',
     subtitle: 'Plus qu\'un ENT — un écosystème vivant',
     description: 'LunaVerse combine la gestion scolaire avec des mécaniques RP innovantes. Chaque utilisateur possède un profil unique avec des statistiques de survie, un système économique complet et un réseau social intégré.',
     features: [
-      { icon: <Shield className="w-4 h-4" />, label: 'Profil RP avec stats de survie' },
-      { icon: <Star className="w-4 h-4" />, label: 'Système de rôles & classes' },
-      { icon: <Heart className="w-4 h-4" />, label: 'Système de relations sociales' },
+      { icon: <Papicon name="lock" size={16} />, label: 'Profil RP avec stats de survie' },
+      { icon: <Papicon name="star" size={16} />, label: 'Système de rôles & classes' },
+      { icon: <Papicon name="heart" size={16} />, label: 'Système de relations sociales' },
     ],
     gradient: 'linear-gradient(135deg, #EB459E, #FF7EB3)',
     accentColor: '#EB459E',
   },
   {
-    icon: <Gamepad2 className="w-10 h-10" />,
+    icon: <Papicon name="sparkles" size={40} />,
     title: 'Fonctionnalités de l\'ENT',
     subtitle: 'Tout ce dont vous avez besoin',
     description: 'Explorez toutes les fonctionnalités disponibles : gérez vos finances, achetez dans la boutique, jouez au casino, consultez le menu de la cantine et interagissez avec la communauté.',
     features: [
-      { icon: <ShoppingCart className="w-4 h-4" />, label: 'Boutique & Économie RP' },
-      { icon: <Utensils className="w-4 h-4" />, label: 'Cantine avec menus du week-end' },
-      { icon: <Gamepad2 className="w-4 h-4" />, label: 'Casino : Slots, Dés, Pile ou Face' },
-      { icon: <Users className="w-4 h-4" />, label: 'Réseau social & Messagerie' },
+      { icon: <Papicon name="card" size={16} />, label: 'Boutique & Économie RP' },
+      { icon: <Papicon name="cutlery" size={16} />, label: 'Cantine avec menus du week-end' },
+      { icon: <Papicon name="sparkles" size={16} />, label: 'Casino : Slots, Dés, Pile ou Face' },
+      { icon: <Papicon name="user" size={16} />, label: 'Réseau social & Messagerie' },
     ],
     gradient: 'linear-gradient(135deg, #57F287, #43B581)',
     accentColor: '#57F287',
   },
   {
-    icon: <MessageSquare className="w-10 h-10" />,
+    icon: <Papicon name="text-bubble" size={40} />,
     title: 'Discord & Synchronisation',
     subtitle: 'Tout est connecté en temps réel',
     description: 'Votre profil est synchronisé avec le serveur Discord de LunaVerse. Recevez des notifications en DM, utilisez les commandes slash, et retrouvez votre activité sur les deux plateformes.',
     features: [
-      { icon: <MessageSquare className="w-4 h-4" />, label: 'Commandes slash Discord intégrées' },
-      { icon: <Shield className="w-4 h-4" />, label: 'Rôles synchronisés automatiquement' },
-      { icon: <Star className="w-4 h-4" />, label: 'Notifications temps réel en DM' },
+      { icon: <Papicon name="text-bubble" size={16} />, label: 'Commandes slash Discord intégrées' },
+      { icon: <Papicon name="lock" size={16} />, label: 'Rôles synchronisés automatiquement' },
+      { icon: <Papicon name="star" size={16} />, label: 'Notifications temps réel en DM' },
     ],
     gradient: 'linear-gradient(135deg, #FEE75C, #F0B132)',
     accentColor: '#FEE75C',
   },
   {
-    icon: <Rocket className="w-10 h-10" />,
+    icon: <Papicon name="arrow-right-up" size={40} />,
     title: 'C\'est parti !',
     subtitle: 'Votre aventure commence maintenant',
     description: 'Vous êtes prêt à explorer LunaVerse. Consultez votre tableau de bord, personnalisez votre profil et commencez à interagir avec la communauté. Bonne aventure !',
@@ -147,7 +143,7 @@ export default function OnboardingTutorial({ onComplete }: { onComplete: () => v
         className="onboarding-skip"
         title="Passer le tutoriel"
       >
-        <X className="w-5 h-5" />
+        <Papicon name="cross" size={20} />
       </button>
 
       {/* Main card */}
@@ -243,7 +239,7 @@ export default function OnboardingTutorial({ onComplete }: { onComplete: () => v
             disabled={step === 0}
             className="onboarding-nav-btn onboarding-nav-prev"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <Papicon name="chevron-left" size={20} />
             Précédent
           </button>
 
@@ -261,7 +257,7 @@ export default function OnboardingTutorial({ onComplete }: { onComplete: () => v
             }}
           >
             {step === STEPS.length - 1 ? 'Commencer' : 'Suivant'}
-            {step === STEPS.length - 1 ? <Rocket className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+            {step === STEPS.length - 1 ? <Papicon name="check" size={20} /> : <Papicon name="chevron-right" size={20} />}
           </button>
         </div>
       </div>

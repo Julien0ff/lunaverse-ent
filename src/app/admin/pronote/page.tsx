@@ -1,18 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import {
-  BookOpen,
-  Loader2,
-  AlertCircle,
-  RefreshCw,
-  Smartphone,
-  ShieldCheck,
-  Unlink,
-  Sparkles,
-  HelpCircle,
-  Check,
-} from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
 interface PronoteStatus {
@@ -170,54 +160,53 @@ export default function AdminPronotePage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-10 h-10 animate-spin text-discord-blurple" />
+        <Spinner className="text-lv-accent" />
       </div>
     )
   }
 
   return (
-    <div className="space-y-8 animate-fadeIn max-w-5xl">
+    <div className="space-y-8 lv-rise max-w-5xl">
       {/* En-tête */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-black text-white flex items-center gap-3">
-            <BookOpen className="text-discord-blurple w-8 h-8" />
-            Gestion Pronote & Synchronisation
-          </h2>
-          <p className="text-discord-muted">
+          <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
+Gestion Pronote & Synchronisation
+          </h1>
+          <p className="text-lv-muted">
             Synchronisation automatique de l'Emploi du Temps week-end (12h-19h30) et des Devoirs.
           </p>
         </div>
         <button
           onClick={() => setShowHelp(!showHelp)}
-          className="btn bg-white/5 hover:bg-white/10 text-discord-muted hover:text-white px-4 py-2 rounded-xl text-sm flex items-center gap-2 border border-white/10 transition-all self-start md:self-auto"
+          className="btn bg-[var(--lv-active)] hover:bg-[var(--lv-active)] text-lv-muted hover:text-lv-text px-4 py-2 rounded-xl text-sm flex items-center gap-2 border border-lv-line transition-all self-start md:self-auto"
         >
-          <HelpCircle size={16} />
+          <Papicon name="info" size={16} />
           {showHelp ? 'Masquer le guide' : 'Guide de connexion'}
         </button>
       </div>
 
       {/* Guide interactif */}
       {showHelp && (
-        <div className="p-6 rounded-2xl bg-discord-blurple/10 border border-discord-blurple/30 space-y-4 animate-fadeIn">
-          <h3 className="font-bold text-white flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-discord-blurple" />
+        <div className="p-6 rounded-[18px] bg-[var(--lv-active)] border border-lv-line space-y-4 lv-rise">
+          <h3 className="font-bold text-lv-text flex items-center gap-2">
+            <Papicon name="sparkles" size={20} className="text-lv-accent" />
             Comment connecter Pronote à l'ENT via le QR Code Mobile ?
           </h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-discord-muted">
-            <div className="p-4 rounded-xl bg-black/20 border border-white/5 space-y-2">
-              <span className="w-6 h-6 rounded-full bg-discord-blurple/30 text-discord-blurple font-bold flex items-center justify-center">1</span>
-              <p className="font-semibold text-white">Générer le QR Code</p>
-              <p>Connectez-vous sur Pronote avec votre compte ayant accès aux cours (Espace Vie Scolaire, Direction ou Professeur). Cliquez sur le bouton mobile <strong className="text-white">"Code à flasher"</strong> en haut à droite.</p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-lv-muted">
+            <div className="p-4 rounded-xl bg-lv-bg/60 border border-lv-line space-y-2">
+              <span className="w-6 h-6 rounded-full bg-[var(--lv-active)] text-lv-accent font-bold flex items-center justify-center">1</span>
+              <p className="font-semibold text-lv-text">Générer le QR Code</p>
+              <p>Connectez-vous sur Pronote avec votre compte ayant accès aux cours (Espace Vie Scolaire, Direction ou Professeur). Cliquez sur le bouton mobile <strong className="text-lv-text">"Code à flasher"</strong> en haut à droite.</p>
             </div>
-            <div className="p-4 rounded-xl bg-black/20 border border-white/5 space-y-2">
-              <span className="w-6 h-6 rounded-full bg-discord-blurple/30 text-discord-blurple font-bold flex items-center justify-center">2</span>
-              <p className="font-semibold text-white">Définir un code PIN</p>
-              <p>Pronote vous demande de créer un code à 4 chiffres (ex: <code className="text-discord-blurple">1234</code>). Retenez ce code pour l'appairage !</p>
+            <div className="p-4 rounded-xl bg-lv-bg/60 border border-lv-line space-y-2">
+              <span className="w-6 h-6 rounded-full bg-[var(--lv-active)] text-lv-accent font-bold flex items-center justify-center">2</span>
+              <p className="font-semibold text-lv-text">Définir un code PIN</p>
+              <p>Pronote vous demande de créer un code à 4 chiffres (ex: <code className="text-lv-accent">1234</code>). Retenez ce code pour l'appairage !</p>
             </div>
-            <div className="p-4 rounded-xl bg-black/20 border border-white/5 space-y-2">
-              <span className="w-6 h-6 rounded-full bg-discord-blurple/30 text-discord-blurple font-bold flex items-center justify-center">3</span>
-              <p className="font-semibold text-white">Appairer l'ENT</p>
+            <div className="p-4 rounded-xl bg-lv-bg/60 border border-lv-line space-y-2">
+              <span className="w-6 h-6 rounded-full bg-[var(--lv-active)] text-lv-accent font-bold flex items-center justify-center">3</span>
+              <p className="font-semibold text-lv-text">Appairer l'ENT</p>
               <p>Collez le texte du QR Code et le code PIN ci-dessous. L'ENT génère un jeton permanent et maintient la synchronisation active 24h/24.</p>
             </div>
           </div>
@@ -226,42 +215,42 @@ export default function AdminPronotePage() {
 
       {/* Carte Statut & Synchro Directe */}
       <div className="glass-card p-6 md:p-8 space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-white/5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-lv-line">
           <div className="flex items-center gap-4">
             <div
               className={clsx(
-                'w-12 h-12 rounded-2xl flex items-center justify-center',
-                status?.tokenExpired
-                  ? 'bg-rose-500/20 text-rose-400'
-                  : status?.isConnected
-                  ? 'bg-discord-success/20 text-discord-success'
-                  : 'bg-amber-500/20 text-amber-500'
-              )}
+ 'w-12 h-12 rounded-[18px] flex items-center justify-center',
+ status?.tokenExpired
+ ? 'bg-[rgba(255,138,138,.12)] text-lv-negative'
+ : status?.isConnected
+ ? 'bg-[rgba(126,224,168,.12)] text-lv-positive'
+ : 'bg-[rgba(254,231,92,.1)] text-[#FEE75C]'
+ )}
             >
-              <Smartphone className="w-6 h-6" />
+              <Papicon name="phone" size={24} />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-lg font-bold text-white">Liaison Pronote Directe</h3>
+                <h3 className="text-lg font-bold text-lv-text">Liaison Pronote Directe</h3>
                 <span
                   className={clsx(
-                    'px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider',
-                    status?.tokenExpired
-                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                      : status?.isConnected
-                      ? 'bg-discord-success/20 text-discord-success border border-discord-success/30'
-                      : 'bg-amber-500/20 text-amber-500 border border-amber-500/30'
-                  )}
+ 'px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider',
+ status?.tokenExpired
+ ? 'bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent'
+ : status?.isConnected
+ ? 'bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent'
+ : 'bg-[rgba(254,231,92,.1)] text-[#FEE75C] border border-transparent'
+ )}
                 >
                   {status?.tokenExpired ? 'Session expirée' : status?.isConnected ? 'Connecté' : 'Non associé'}
                 </span>
                 {status?.isConnected && !status?.tokenExpired && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-discord-blurple/20 text-discord-blurple border border-discord-blurple/30 flex items-center gap-1">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[var(--lv-active)] text-lv-accent border border-lv-line flex items-center gap-1">
                     ⚡ Auto-Synchro (10 min)
                   </span>
                 )}
               </div>
-              <p className="text-xs text-discord-muted mt-0.5">
+              <p className="text-xs text-lv-muted mt-0.5">
                 {status?.tokenExpired
                   ? '⚠️ Le jeton a expiré : veuillez déconnecter et réappairer pour relancer la synchronisation.'
                   : status?.isConnected
@@ -277,23 +266,23 @@ export default function AdminPronotePage() {
                 <button
                   onClick={handleSyncNow}
                   disabled={syncLoading}
-                  className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white font-bold py-2.5 px-4 rounded-xl flex items-center gap-2 text-sm shadow-lg shadow-discord-blurple/20 transition-all"
+                  className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text font-bold py-2.5 px-4 rounded-xl flex items-center gap-2 text-sm transition-all"
                 >
-                  {syncLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  {syncLoading ? <Spinner /> : <Papicon name="arrow-right-up" size={16} />}
                   Synchroniser maintenant
                 </button>
               )}
               <button
                 onClick={handleDisconnect}
                 className={clsx(
-                  "btn py-2.5 px-4 rounded-xl text-xs font-bold transition-colors flex items-center gap-2",
-                  status?.tokenExpired
-                    ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30"
-                    : "bg-white/5 hover:bg-discord-error/20 text-discord-muted hover:text-discord-error border border-white/10"
-                )}
+ "btn py-2.5 px-4 rounded-xl text-xs font-bold transition-colors flex items-center gap-2",
+ status?.tokenExpired
+ ? "bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
+ : "bg-[var(--lv-active)] hover:bg-[rgba(255,138,138,.12)] text-lv-muted hover:text-lv-negative border border-lv-line"
+ )}
                 title="Déconnecter le compte Pronote"
               >
-                <Unlink size={16} />
+                <Papicon name="cross" size={16} />
                 {status?.tokenExpired ? 'Réappairer le compte' : 'Déconnecter'}
               </button>
             </div>
@@ -302,19 +291,19 @@ export default function AdminPronotePage() {
 
         {/* Alerte si le jeton est expiré */}
         {status?.tokenExpired && (
-          <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-fadeIn">
+          <div className="p-4 rounded-[18px] bg-[rgba(255,138,138,.12)] border border-transparent flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 lv-rise">
             <div className="flex items-center gap-3">
-              <AlertCircle className="w-6 h-6 text-rose-400 shrink-0" />
+              <Papicon name="alert-circle" size={24} className="text-lv-negative shrink-0" />
               <div>
-                <p className="text-sm font-bold text-white">Jeton Pronote révoqué par le serveur Pronote</p>
-                <p className="text-xs text-rose-300/80">
+                <p className="text-sm font-bold text-lv-text">Jeton Pronote révoqué par le serveur Pronote</p>
+                <p className="text-xs text-lv-negative">
                   Pronote a invalidé la session mobile. Cliquez sur <strong>Réappairer le compte</strong>, générez un nouveau QR Code sur Pronote (« Code à flasher »), et validez pour remettre à jour l'EDT et les devoirs.
                 </p>
               </div>
             </div>
             <button
               onClick={handleDisconnect}
-              className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shrink-0 transition-colors shadow-lg shadow-rose-500/20"
+              className="px-4 py-2 rounded-xl bg-[var(--lv-negative)] hover:bg-[var(--lv-negative)] text-lv-text font-bold text-xs shrink-0 transition-colors "
             >
               Réappairer maintenant
             </button>
@@ -325,14 +314,14 @@ export default function AdminPronotePage() {
         {feedbackMsg && (
           <div
             className={clsx(
-              'p-4 rounded-xl text-sm flex items-center justify-between gap-3 animate-fadeIn flex-wrap',
-              feedbackMsg.type === 'success'
-                ? 'bg-discord-success/15 border border-discord-success/30 text-discord-success'
-                : 'bg-discord-error/15 border border-discord-error/30 text-discord-error'
-            )}
+ 'p-4 rounded-xl text-sm flex items-center justify-between gap-3 lv-rise flex-wrap',
+ feedbackMsg.type === 'success'
+ ? 'bg-[rgba(126,224,168,.12)] border border-transparent text-lv-positive'
+ : 'bg-[rgba(255,138,138,.12)] border border-transparent text-lv-negative'
+ )}
           >
             <div className="flex items-center gap-3">
-              {feedbackMsg.type === 'success' ? <Check size={18} className="shrink-0" /> : <AlertCircle size={18} className="shrink-0" />}
+              {feedbackMsg.type === 'success' ? <Papicon name="check" className="shrink-0" size={18} /> : <Papicon name="alert-circle" className="shrink-0" size={18} />}
               <span>{feedbackMsg.text}</span>
             </div>
             {feedbackMsg.type === 'error' && (feedbackMsg.text.includes('expiré') || feedbackMsg.text.includes('révoqué') || feedbackMsg.text.includes('challenge') || feedbackMsg.text.includes('credentials')) && (
@@ -344,7 +333,7 @@ export default function AdminPronotePage() {
                     text: 'Compte déconnecté. Veuillez générer un nouveau QR Code sur Pronote et le coller ci-dessous avec votre code PIN.'
                   })
                 }}
-                className="px-3 py-1.5 rounded-lg bg-discord-error/30 hover:bg-discord-error/40 text-white font-bold text-xs transition-colors shrink-0"
+                className="px-3 py-1.5 rounded-lg bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] text-lv-text font-bold text-xs transition-colors shrink-0"
               >
                 Réassocier avec un nouveau QR Code
               </button>
@@ -355,9 +344,9 @@ export default function AdminPronotePage() {
         {/* Détails si connecté */}
         {status?.isConnected ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-white/5 border border-white/5">
-              <span className="text-[10px] uppercase font-bold text-discord-muted block">Dernière synchronisation</span>
-              <p className="text-sm font-semibold text-white mt-1">
+            <div className="p-4 rounded-xl bg-[var(--lv-active)] border border-lv-line">
+              <span className="text-[10px] uppercase font-bold text-lv-muted block">Dernière synchronisation</span>
+              <p className="text-sm font-semibold text-lv-text mt-1">
                 {status.lastSyncedAt
                   ? new Date(status.lastSyncedAt).toLocaleString('fr-FR', {
                       day: 'numeric',
@@ -368,23 +357,23 @@ export default function AdminPronotePage() {
                   : 'Jamais'}
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/5">
-              <span className="text-[10px] uppercase font-bold text-discord-muted block">Plage Horaire LunaVerse</span>
-              <p className="text-sm font-semibold text-white mt-1">Samedi & Dimanche (12h00 - 19h30)</p>
+            <div className="p-4 rounded-xl bg-[var(--lv-active)] border border-lv-line">
+              <span className="text-[10px] uppercase font-bold text-lv-muted block">Plage Horaire LunaVerse</span>
+              <p className="text-sm font-semibold text-lv-text mt-1">Samedi & Dimanche (12h00 - 19h30)</p>
             </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/5">
-              <span className="text-[10px] uppercase font-bold text-discord-muted block">Classes Synchronisées</span>
-              <p className="text-sm font-semibold text-discord-blurple mt-1">3GA (2GT1, 3PM, 2PRO1 masquées)</p>
+            <div className="p-4 rounded-xl bg-[var(--lv-active)] border border-lv-line">
+              <span className="text-[10px] uppercase font-bold text-lv-muted block">Classes Synchronisées</span>
+              <p className="text-sm font-semibold text-lv-accent mt-1">3GA (2GT1, 3PM, 2PRO1 masquées)</p>
             </div>
 
             {/* Validation Code PIN (Double authentification) */}
-            <div className="sm:col-span-3 p-4 rounded-xl bg-discord-blurple/10 border border-discord-blurple/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="sm:col-span-3 p-4 rounded-xl bg-[var(--lv-active)] border border-lv-line flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <span className="text-xs font-bold text-white flex items-center gap-2">
-                  <ShieldCheck size={16} className="text-discord-blurple" />
+                <span className="text-xs font-bold text-lv-text flex items-center gap-2">
+                  <Papicon name="lock" className="text-lv-accent" size={16} />
                   Code PIN de confirmation (Double authentification)
                 </span>
-                <p className="text-xs text-discord-muted">
+                <p className="text-xs text-lv-muted">
                   Si Pronote bloque les droits ou que la synchronisation remonte 0 cours/devoirs, entrez votre code PIN à 4 chiffres ici pour valider l'appareil auprès de Pronote.
                 </p>
               </div>
@@ -393,16 +382,16 @@ export default function AdminPronotePage() {
                   type="password"
                   maxLength={6}
                   placeholder="Code PIN"
-                  className="glass-input bg-white/5 border-white/10 text-white font-mono text-center tracking-widest text-sm w-28 py-2 focus:border-discord-blurple"
+                  className="lv-input bg-[var(--lv-active)] border-lv-line text-lv-text font-mono text-center tracking-[.06em] text-sm w-28 py-2 focus:border-lv-line"
                   value={pinUnlockInput}
                   onChange={e => setPinUnlockInput(e.target.value)}
                 />
                 <button
                   onClick={handleVerifyPin}
                   disabled={verifyPinLoading}
-                  className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white font-bold py-2 px-3.5 rounded-xl flex items-center gap-1.5 text-xs whitespace-nowrap shadow-md shadow-discord-blurple/20 transition-all"
+                  className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text font-bold py-2 px-3.5 rounded-xl flex items-center gap-1.5 text-xs whitespace-nowrap shadow-md shadow-discord-blurple/20 transition-all"
                 >
-                  {verifyPinLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check size={14} />}
+                  {verifyPinLoading ? <Spinner /> : <Papicon name="check" size={14} />}
                   Valider le PIN
                 </button>
               </div>
@@ -410,24 +399,24 @@ export default function AdminPronotePage() {
 
             {/* Journal de diagnostic de la dernière synchronisation */}
             {((status.lastSyncLogs && status.lastSyncLogs.length > 0) || (status.lastSyncErrors && status.lastSyncErrors.length > 0) || status.lastError) && (
-              <div className="sm:col-span-3 p-4 rounded-xl bg-black/30 border border-white/10 space-y-2">
-                <span className="text-[10px] uppercase font-bold text-discord-muted block">
+              <div className="sm:col-span-3 p-4 rounded-xl bg-lv-bg/60 border border-lv-line space-y-2">
+                <span className="text-[10px] uppercase font-bold text-lv-muted block">
                   Journal de diagnostic (Dernière synchronisation)
                 </span>
                 {status.lastError && (
-                  <p className="text-xs text-rose-400 font-semibold">
+                  <p className="text-xs text-lv-negative font-semibold">
                     Dernière erreur : {status.lastError}
                   </p>
                 )}
                 {status.lastSyncErrors && status.lastSyncErrors.length > 0 && (
-                  <div className="text-xs font-mono text-rose-300 space-y-1">
+                  <div className="text-xs font-mono text-lv-negative space-y-1">
                     {status.lastSyncErrors.map((err, i) => (
                       <div key={i}>⚠️ {err}</div>
                     ))}
                   </div>
                 )}
                 {status.lastSyncLogs && status.lastSyncLogs.length > 0 && (
-                  <div className="text-[11px] font-mono text-gray-300 max-h-40 overflow-y-auto space-y-0.5">
+                  <div className="text-[11px] font-mono text-lv-text-2 max-h-40 overflow-y-auto space-y-0.5">
                     {status.lastSyncLogs.map((log, i) => (
                       <div key={i}>{log}</div>
                     ))}
@@ -441,13 +430,13 @@ export default function AdminPronotePage() {
           <form onSubmit={handlePairing} className="space-y-4 pt-2">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="md:col-span-2 space-y-2">
-                <label className="text-xs font-bold text-discord-muted uppercase tracking-wider flex items-center gap-1.5">
-                  <Smartphone size={14} className="text-discord-blurple" />
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-wider flex items-center gap-1.5">
+                  <Papicon name="phone" className="text-lv-accent" size={14} />
                   Données du QR Code Pronote (JSON ou texte)
                 </label>
                 <textarea
                   rows={3}
-                  className="glass-input w-full bg-white/5 border-white/10 text-white font-mono text-xs focus:border-discord-blurple resize-none"
+                  className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text font-mono text-xs focus:border-lv-line resize-none"
                   placeholder='Exemple : {"login":"...","jeton":"...","url":"https://pronote.lunaverse.fr/mobile.viescolaire.html"}'
                   value={qrInput}
                   onChange={e => setQrInput(e.target.value)}
@@ -456,14 +445,14 @@ export default function AdminPronotePage() {
 
               <div className="space-y-2 flex flex-col justify-between">
                 <div>
-                  <label className="text-xs font-bold text-discord-muted uppercase tracking-wider flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-discord-blurple" />
+                  <label className="text-xs font-bold text-lv-muted uppercase tracking-wider flex items-center gap-1.5">
+                    <Papicon name="lock" className="text-lv-accent" size={14} />
                     Code PIN (4 chiffres)
                   </label>
                   <input
                     type="password"
                     maxLength={8}
-                    className="glass-input w-full bg-white/5 border-white/10 text-white font-mono text-center tracking-widest text-lg focus:border-discord-blurple mt-2"
+                    className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text font-mono text-center tracking-[.06em] text-lg focus:border-lv-line mt-2"
                     placeholder="1234"
                     value={pinInput}
                     onChange={e => setPinInput(e.target.value)}
@@ -473,16 +462,16 @@ export default function AdminPronotePage() {
                 <button
                   type="submit"
                   disabled={pairingLoading}
-                  className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white font-bold py-3 px-6 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-discord-blurple/25 transition-all mt-4 md:mt-0"
+                  className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text font-bold py-3 px-6 rounded-xl flex items-center justify-center gap-2 transition-all mt-4 md:mt-0"
                 >
                   {pairingLoading ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <Spinner />
                       Association en cours...
                     </>
                   ) : (
                     <>
-                      <ShieldCheck size={18} />
+                      <Papicon name="lock" size={18} />
                       Appairer l'ENT avec Pronote
                     </>
                   )}
@@ -490,8 +479,8 @@ export default function AdminPronotePage() {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 shrink-0 text-amber-400" />
+            <div className="p-3 rounded-xl bg-[rgba(254,231,92,.1)] border border-transparent text-[#FEE75C] text-xs flex items-center gap-2.5">
+              <Papicon name="lock" size={16} className="shrink-0 text-[#FEE75C]" />
               <span>
                 <strong>Important :</strong> Un QR code Pronote est à <u>usage unique</u> et n'est valable que <strong>10 minutes</strong>. Si vous avez déjà cliqué ou si le temps est écoulé, <strong>fermez la popup QR code sur Pronote et rouvrez-la</strong> pour en générer un nouveau.
               </span>

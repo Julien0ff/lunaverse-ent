@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Plus, X, Loader2, AlertCircle, Trash2 } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
 export default function AdminOptionsPage() {
@@ -77,28 +78,28 @@ export default function AdminOptionsPage() {
     saveOptions(options.filter(o => o.id !== idToRemove))
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="w-10 h-10 animate-spin text-discord-blurple" /></div>
+  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
 
   return (
-    <div className="space-y-6 animate-fadeIn max-w-4xl">
+    <div className="space-y-6 lv-rise max-w-4xl">
       <div>
-        <h2 className="text-3xl font-black text-white">Spécialités & Clubs</h2>
-        <p className="text-discord-muted">Gérez les options disponibles lors de l'inscription RP.</p>
+        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Spécialités & Clubs</h1>
+        <p className="text-lv-muted">Gérez les options disponibles lors de l'inscription RP.</p>
       </div>
 
       {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-discord-success/10 text-discord-success" : "bg-discord-error/10 text-discord-error")}>
-          <AlertCircle className="w-5 h-5" /> {msg.text}
+        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
+          <Papicon name="alert-circle" size={20} /> {msg.text}
         </div>
       )}
 
-      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-white/5 border-dashed">
-        <h3 className="text-lg font-black text-white mb-4">Ajouter une spécialité</h3>
+      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-lv-line border-dashed">
+        <h3 className="text-lg font-bold text-lv-text mb-4">Ajouter une spécialité</h3>
         <div className="flex gap-2">
           <input 
             type="text" 
             placeholder="Nom de l'option (ex: Physique Chimie)" 
-            className="glass-input flex-1 bg-white/5 border-white/10 text-white"
+            className="lv-input flex-1 bg-[var(--lv-active)] border-lv-line text-lv-text"
             value={newOption}
             onChange={e => setNewOption(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addOption()}
@@ -106,30 +107,30 @@ export default function AdminOptionsPage() {
           <button 
             onClick={addOption} 
             disabled={saving || !newOption.trim()} 
-            className="btn bg-discord-blurple hover:bg-discord-blurple/80 text-white flex items-center gap-2 px-6 font-bold"
+            className="btn bg-[var(--lv-accent)] hover:bg-[var(--lv-active)] text-lv-text flex items-center gap-2 px-6 font-bold"
           >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            {saving ? <Spinner /> : <Papicon name="plus" size={16} />}
             Ajouter
           </button>
         </div>
       </div>
 
-      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-white/5">
-        <h3 className="text-lg font-black text-white mb-4">Options existantes ({options.length})</h3>
+      <div className="p-6 rounded-[32px] bg-white/[0.02] border border-lv-line">
+        <h3 className="text-lg font-bold text-lv-text mb-4">Options existantes ({options.length})</h3>
         
         {options.length === 0 ? (
-          <p className="text-discord-muted text-center p-4">Aucune option configurée.</p>
+          <p className="text-lv-muted text-center p-4">Aucune option configurée.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             {options.map(opt => (
-              <div key={opt.id} className="flex items-center justify-between p-4 bg-white/5 border border-white/5 hover:border-white/10 rounded-2xl transition-all">
-                <span className="font-bold text-white text-sm">{opt.name}</span>
+              <div key={opt.id} className="flex items-center justify-between p-4 bg-[var(--lv-active)] border border-lv-line hover:border-lv-line rounded-[18px] transition-all">
+                <span className="font-bold text-lv-text text-sm">{opt.name}</span>
                 <button 
                   onClick={() => removeOption(opt.id)}
                   disabled={saving}
-                  className="p-2 text-discord-error hover:bg-discord-error/20 rounded-xl transition-colors disabled:opacity-50"
+                  className="p-2 text-lv-negative hover:bg-[rgba(255,138,138,.12)] rounded-xl transition-colors disabled:opacity-50"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <Papicon name="trash" size={16} />
                 </button>
               </div>
             ))}

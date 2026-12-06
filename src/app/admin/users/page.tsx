@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import Image from 'next/image'
-import { Search, Loader2, User, Activity, AlertCircle, Download, ShieldCheck, HeartPulse, Trash2, Crown, ShieldOff } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
 interface AdminUser {
@@ -135,22 +136,18 @@ export default function AdminUsersPage() {
     u.discord_id.includes(search)
   )
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="w-10 h-10 animate-spin text-discord-blurple" /></div>
+  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
 
   return (
     <>
-    <div className="space-y-8 animate-fadeIn">
+    <div className="space-y-8 lv-rise">
       {/* Header Premium */}
-      <div className="relative bg-black/40 border border-white/5 rounded-3xl p-8 overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-discord-blurple/10 rounded-full blur-3xl -mr-32 -mt-32 pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+      <div>
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="flex items-center gap-5">
-            <div className="w-14 h-14 rounded-2xl bg-discord-blurple/20 flex items-center justify-center border border-discord-blurple/30 shadow-lg shadow-discord-blurple/10">
-              <ShieldCheck className="w-7 h-7 text-discord-blurple" />
-            </div>
             <div>
-              <h2 className="text-3xl font-black text-white tracking-tight">Utilisateurs</h2>
-              <p className="text-discord-muted font-medium mt-1">Supervision globale des citoyens de l'ENT.</p>
+              <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Utilisateurs</h1>
+              <p className="text-lv-muted font-medium mt-1">Supervision globale des citoyens de l'ENT.</p>
             </div>
           </div>
           
@@ -158,23 +155,23 @@ export default function AdminUsersPage() {
           <button
             onClick={() => setAdminFilter(f => !f)}
             className={clsx(
-              "flex items-center gap-2 px-4 py-3 rounded-2xl text-xs font-black uppercase tracking-widest border transition-all flex-shrink-0",
-              adminFilter ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : "bg-black/50 text-discord-muted border-white/10 hover:text-white"
-            )}
+ "flex items-center gap-2 px-4 py-3 rounded-[18px] text-xs font-bold uppercase tracking-[.06em] border transition-all flex-shrink-0",
+ adminFilter ? "bg-[rgba(254,231,92,.1)] text-[#FEE75C] border-transparent" : "bg-lv-bg/60 text-lv-muted border-lv-line hover:text-lv-text"
+ )}
             title="Afficher uniquement les administrateurs"
           >
-            <Crown className="w-4 h-4" /> Admins
+            <Papicon name="crown" size={16} /> Admins
           </button>
-          <div className="flex items-center w-full md:w-auto bg-black/50 border border-white/10 rounded-2xl p-2 shadow-inner focus-within:border-discord-blurple/50 focus-within:ring-1 focus-within:ring-discord-blurple/50 transition-all">
-            <Search className="w-5 h-5 text-discord-muted ml-3 flex-shrink-0" />
+          <div className="flex items-center w-full md:w-auto bg-lv-bg/60 border border-lv-line rounded-[18px] p-2 shadow-inner focus-within:border-lv-line focus-within:ring-1 focus-within:ring-discord-blurple/50 transition-all">
+            <Papicon name="search" size={20} className="text-lv-muted ml-3 flex-shrink-0" />
             <input
               type="text"
               placeholder="Rechercher (Nom, Pseudo RP, ID)..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="bg-transparent border-none text-white text-sm focus:outline-none px-3 py-2 w-full md:w-64 placeholder-white/20 font-medium"
+              className="bg-transparent border-none text-lv-text text-sm focus:outline-none px-3 py-2 w-full md:w-64 placeholder-white/20 font-medium"
             />
-            <div className="bg-white/5 text-xs font-bold px-2 py-1 rounded-lg text-discord-muted ml-2">
+            <div className="bg-[var(--lv-active)] text-xs font-bold px-2 py-1 rounded-lg text-lv-muted ml-2">
               {filteredUsers.length}
             </div>
           </div>
@@ -182,67 +179,67 @@ export default function AdminUsersPage() {
         </div>
       </div>
 
-      <div className="bg-black/20 border border-white/5 rounded-[2rem] overflow-hidden shadow-xl">
+      <div className="bg-lv-bg/60 border border-lv-line rounded-[2rem] overflow-hidden ">
         <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/5 bg-black/40">
-                <th className="py-5 px-6 text-xs font-black text-discord-muted uppercase tracking-[0.2em]">Citoyen</th>
-                <th className="py-5 px-6 text-xs font-black text-discord-muted uppercase tracking-[0.2em] text-right">Patrimoine</th>
-                <th className="py-5 px-6 text-xs font-black text-discord-muted uppercase tracking-[0.2em] text-center">Statut RP / Accès</th>
-                <th className="py-5 px-6 text-xs font-black text-discord-muted uppercase tracking-[0.2em] text-right">Actions</th>
+              <tr className="border-b border-lv-line bg-lv-bg/60">
+                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em]">Citoyen</th>
+                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em] text-right">Patrimoine</th>
+                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em] text-center">Statut RP / Accès</th>
+                <th className="py-5 px-6 text-xs font-bold text-lv-muted uppercase tracking-[0.2em] text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="py-16 text-center">
-                    <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mx-auto mb-4">
-                      <User className="w-8 h-8 text-discord-muted" />
+                    <div className="w-16 h-16 rounded-full bg-[var(--lv-active)] flex items-center justify-center mx-auto mb-4">
+                      <Papicon name="user" size={32} className="text-lv-muted" />
                     </div>
-                    <p className="text-discord-muted font-bold">Aucun citoyen trouvé.</p>
+                    <p className="text-lv-muted font-bold">Aucun citoyen trouvé.</p>
                   </td>
                 </tr>
               ) : (
                 filteredUsers.map(u => (
-                  <tr key={u.id} className="hover:bg-white/5 transition-colors group">
+                  <tr key={u.id} className="hover:bg-[var(--lv-active)] transition-colors group">
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-4">
                         <div className="relative group/avatar">
                           {u.avatar_url ? (
-                            <Image src={u.avatar_url} width={48} height={48} alt="" className="rounded-2xl border border-white/10 shadow-sm transition-transform group-hover/avatar:scale-105" />
+                            <Image src={u.avatar_url} width={48} height={48} alt="" className="rounded-[18px] border border-lv-line shadow-sm transition-transform group-hover/avatar:scale-105" />
                           ) : (
-                            <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center border border-white/5">
-                              <User className="w-6 h-6 text-white/50" />
+                            <div className="w-12 h-12 rounded-[18px] bg-[var(--lv-active)] flex items-center justify-center border border-lv-line">
+                              <Papicon name="user" size={24} className="text-lv-text/50" />
                             </div>
                           )}
                           {!u.first_connection && (
-                            <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-discord-error rounded-full border-[3px] border-[#121316] shadow-sm animate-pulse" title="Tutoriel non terminé" />
+                            <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-[rgba(255,138,138,.16)] rounded-full border-[3px] border-[#121316] shadow-sm animate-pulse" title="Tutoriel non terminé" />
                           )}
                           
                           {/* PFP Download Button */}
                           {u.avatar_url && (
                             <button
                               onClick={(e) => handleDownloadPfp(e, u.avatar_url!, u.username)}
-                              className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 transition-opacity backdrop-blur-sm"
+                              className="absolute inset-0 bg-lv-bg/60 rounded-[18px] flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 transition-opacity backdrop-blur-sm"
                               title="Télécharger l'avatar"
                             >
-                              <Download className="w-5 h-5 text-white" />
+                              <Papicon name="arrow-left-down" size={20} className="text-lv-text" />
                             </button>
                           )}
                         </div>
                         <div>
-                          <p className="font-black text-white text-base tracking-tight">{u.nickname_rp || u.username}</p>
+                          <p className="font-bold text-lv-text text-base tracking-tight">{u.nickname_rp || u.username}</p>
                           <div className="flex gap-2 items-center mt-1">
-                            <span className="text-[10px] font-mono font-medium text-discord-muted bg-black/50 px-2 py-0.5 rounded border border-white/5">{u.discord_id}</span>
-                            {u.nickname_rp && <span className="text-[10px] font-bold text-discord-muted/80 bg-white/5 px-2 py-0.5 rounded uppercase tracking-wider">{u.username}</span>}
+                            <span className="text-[10px] font-mono font-medium text-lv-muted bg-lv-bg/60 px-2 py-0.5 rounded border border-lv-line">{u.discord_id}</span>
+                            {u.nickname_rp && <span className="text-[10px] font-bold text-lv-muted/80 bg-[var(--lv-active)] px-2 py-0.5 rounded uppercase tracking-wider">{u.username}</span>}
                           </div>
                         </div>
                       </div>
                     </td>
                     
                     <td className="py-4 px-6 text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5 font-mono text-lg font-black text-discord-success drop-shadow-[0_0_8px_rgba(87,242,135,0.2)]">
+                      <div className="inline-flex items-center justify-end gap-1.5 font-mono text-lg font-bold text-lv-positive">
                         {u.balance?.toLocaleString()} <span className="text-sm">€</span>
                       </div>
                     </td>
@@ -252,24 +249,24 @@ export default function AdminUsersPage() {
                         <div className="flex flex-wrap gap-1.5 justify-center">
                           {u.roles && u.roles.length > 0 ? (
                             u.roles.map(r => (
-                              <span key={r.id} className="text-[10px] uppercase font-black tracking-[0.15em] px-2.5 py-1 rounded-lg bg-discord-blurple/20 text-discord-blurple border border-discord-blurple/30 shadow-inner">
+                              <span key={r.id} className="text-[10px] uppercase font-bold tracking-[0.15em] px-2.5 py-1 rounded-lg bg-[var(--lv-active)] text-lv-accent border border-lv-line shadow-inner">
                                 {r.name}
                               </span>
                             ))
                           ) : (
-                            <span className="text-[10px] uppercase font-black tracking-[0.15em] px-2.5 py-1 rounded-lg bg-discord-warning/20 text-discord-warning border border-discord-warning/30 flex items-center justify-center gap-1.5">
-                              <AlertCircle className="w-3 h-3" /> SANS RÔLE
+                            <span className="text-[10px] uppercase font-bold tracking-[0.15em] px-2.5 py-1 rounded-lg bg-[rgba(254,231,92,.1)] text-[#FEE75C] border border-transparent flex items-center justify-center gap-1.5">
+                              <Papicon name="alert-circle" size={12} /> SANS RÔLE
                             </span>
                           )}
                         </div>
                         <button
                           onClick={() => toggleFirstConnection(u.id, !!u.first_connection)}
                           className={clsx(
-                            "text-[10px] uppercase font-black tracking-widest px-3 py-1.5 rounded-lg transition-all shadow-sm border",
-                            u.first_connection 
-                              ? "bg-discord-success/10 text-discord-success border-discord-success/20 hover:bg-discord-success/20" 
-                              : "bg-discord-error/10 text-discord-error border-discord-error/20 hover:bg-discord-error/20"
-                          )}
+ "text-[10px] uppercase font-bold tracking-[.06em] px-3 py-1.5 rounded-lg transition-all shadow-sm border",
+ u.first_connection 
+ ? "bg-[rgba(126,224,168,.12)] text-lv-positive border-transparent hover:bg-[rgba(126,224,168,.12)]" 
+ : "bg-[rgba(255,138,138,.12)] text-lv-negative border-transparent hover:bg-[rgba(255,138,138,.12)]"
+ )}
                           title={u.first_connection ? 'Cliquer pour forcer le tutoriel' : 'Cliquer pour valider le tutoriel'}
                         >
                           {u.first_connection ? 'CITOYEN ACTIF' : 'NOUVEAU (TUTO)'}
@@ -279,29 +276,29 @@ export default function AdminUsersPage() {
                     <td className="py-4 px-6 text-right">
                       <div className="inline-flex items-center gap-2">
                       {isSuperAdmin(u) ? (
-                        <span className="text-[10px] uppercase font-black tracking-widest px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30" title="Défini par ADMIN_DISCORD_IDS">
+                        <span className="text-[10px] uppercase font-bold tracking-[.06em] px-2.5 py-1.5 rounded-lg bg-[rgba(254,231,92,.1)] text-[#FEE75C] border border-transparent" title="Défini par ADMIN_DISCORD_IDS">
                           Super admin
                         </span>
                       ) : adminInfo.canManage && (
                         <button
                           onClick={() => setAdminTarget({ user: u, makeAdmin: !isUserAdmin(u) })}
                           className={clsx(
-                            "p-2 rounded-xl bg-white/5 transition-all",
-                            isUserAdmin(u)
-                              ? "text-amber-300 hover:bg-discord-error/20 hover:text-discord-error"
-                              : "text-discord-muted hover:bg-amber-500/20 hover:text-amber-300"
-                          )}
+ "p-2 rounded-xl bg-[var(--lv-active)] transition-all",
+ isUserAdmin(u)
+ ? "text-[#FEE75C] hover:bg-[rgba(255,138,138,.12)] hover:text-lv-negative"
+ : "text-lv-muted hover:bg-[rgba(254,231,92,.1)] hover:text-[#FEE75C]"
+ )}
                           title={isUserAdmin(u) ? 'Retirer des administrateurs' : 'Promouvoir administrateur'}
                         >
-                          {isUserAdmin(u) ? <ShieldOff className="w-5 h-5" /> : <Crown className="w-5 h-5" />}
+                          {isUserAdmin(u) ? <Papicon name="unlock" size={20} /> : <Papicon name="crown" size={20} />}
                         </button>
                       )}
                       <button
                         onClick={() => setDeleteTarget(u)}
-                        className="p-2 rounded-xl bg-white/5 hover:bg-discord-error/20 text-discord-muted hover:text-discord-error transition-all"
+                        className="p-2 rounded-xl bg-[var(--lv-active)] hover:bg-[rgba(255,138,138,.12)] text-lv-muted hover:text-lv-negative transition-all"
                         title="Supprimer le citoyen"
                       >
-                        <Trash2 className="w-5 h-5" />
+                        <Papicon name="trash" size={20} />
                       </button>
                       </div>
                     </td>
@@ -317,20 +314,20 @@ export default function AdminUsersPage() {
       {/* Admin Change Confirmation Modal */}
       {adminTarget && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#2B2D31] rounded-2xl w-full max-w-md p-6 shadow-2xl border border-amber-500/20">
-            <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
-              {adminTarget.makeAdmin ? <Crown className="w-6 h-6 text-amber-300" /> : <ShieldOff className="w-6 h-6 text-discord-error" />}
+          <div className="bg-[#2B2D31] rounded-[18px] w-full max-w-md p-6 border border-transparent">
+            <h3 className="text-xl font-bold text-lv-text mb-2 flex items-center gap-2">
+              {adminTarget.makeAdmin ? <Papicon name="crown" size={24} className="text-[#FEE75C]" /> : <Papicon name="unlock" size={24} className="text-lv-negative" />}
               {adminTarget.makeAdmin ? 'Promouvoir administrateur' : 'Retirer des administrateurs'}
             </h3>
-            <p className="text-discord-muted mb-6">
+            <p className="text-lv-muted mb-6">
               {adminTarget.makeAdmin
-                ? <>Donner les droits d'administration de l'ENT à <span className="text-white font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi attribué.</>
-                : <>Retirer les droits d'administration à <span className="text-white font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi retiré.</>}
+                ? <>Donner les droits d'administration de l'ENT à <span className="text-lv-text font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi attribué.</>
+                : <>Retirer les droits d'administration à <span className="text-lv-text font-bold">{adminTarget.user.nickname_rp || adminTarget.user.username}</span> ? Le rôle Discord admin lui sera aussi retiré.</>}
             </p>
             <div className="flex justify-end gap-3">
               <button
                 onClick={() => setAdminTarget(null)}
-                className="px-4 py-2 rounded-xl text-white font-bold hover:bg-white/5 transition-colors"
+                className="px-4 py-2 rounded-xl text-lv-text font-bold hover:bg-[var(--lv-active)] transition-colors"
               >
                 Annuler
               </button>
@@ -338,11 +335,11 @@ export default function AdminUsersPage() {
                 onClick={confirmAdminChange}
                 disabled={adminSaving}
                 className={clsx(
-                  "px-6 py-2 rounded-xl text-white font-bold transition-all disabled:opacity-50",
-                  adminTarget.makeAdmin ? "bg-amber-600 hover:bg-amber-500" : "bg-discord-error hover:bg-discord-error/80"
-                )}
+ "px-6 py-2 rounded-xl text-lv-text font-bold transition-all disabled:opacity-50",
+ adminTarget.makeAdmin ? "bg-[#FEE75C] hover:bg-[#FEE75C]" : "bg-[rgba(255,138,138,.16)] hover:bg-[rgba(255,138,138,.12)]"
+ )}
               >
-                {adminSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirmer'}
+                {adminSaving ? <Spinner /> : 'Confirmer'}
               </button>
             </div>
           </div>
@@ -352,27 +349,27 @@ export default function AdminUsersPage() {
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-[#2B2D31] rounded-2xl w-full max-w-md p-6 shadow-2xl border border-discord-error/20">
-            <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
-              <AlertCircle className="w-6 h-6 text-discord-error" />
+          <div className="bg-[#2B2D31] rounded-[18px] w-full max-w-md p-6 border border-transparent">
+            <h3 className="text-xl font-bold text-lv-text mb-2 flex items-center gap-2">
+              <Papicon name="alert-circle" size={24} className="text-lv-negative" />
               Suppression de profil
             </h3>
-            <p className="text-discord-muted mb-6">
-              Êtes-vous sûr de vouloir supprimer définitivement le citoyen <span className="text-white font-bold">{deleteTarget.nickname_rp || deleteTarget.username}</span> ? Cette action détruira l'accès Auth Supabase ainsi que toutes les données associées.
+            <p className="text-lv-muted mb-6">
+              Êtes-vous sûr de vouloir supprimer définitivement le citoyen <span className="text-lv-text font-bold">{deleteTarget.nickname_rp || deleteTarget.username}</span> ? Cette action détruira l'accès Auth Supabase ainsi que toutes les données associées.
             </p>
             <div className="flex justify-end gap-3">
               <button
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl text-white font-bold hover:bg-white/5 transition-colors"
+                className="px-4 py-2 rounded-xl text-lv-text font-bold hover:bg-[var(--lv-active)] transition-colors"
               >
                 Annuler
               </button>
               <button
                 onClick={confirmDelete}
                 disabled={deleting}
-                className="px-6 py-2 rounded-xl bg-discord-error hover:bg-discord-error/80 text-white font-bold transition-all disabled:opacity-50"
+                className="px-6 py-2 rounded-xl bg-[rgba(255,138,138,.16)] hover:bg-[rgba(255,138,138,.12)] text-lv-text font-bold transition-all disabled:opacity-50"
               >
-                {deleting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Supprimer'}
+                {deleting ? <Spinner /> : 'Supprimer'}
               </button>
             </div>
           </div>

@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Check, X, Loader2, AlertCircle, Clock, Copy, ImageDown } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 
 interface Inscription {
@@ -198,63 +199,63 @@ export default function AdminInscriptionsPage() {
       ? inscriptions.filter(i => i.status === 'accepted' || i.status === 'completed')
       : inscriptions.filter(i => i.status === filter)
 
-  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="w-10 h-10 animate-spin text-discord-blurple" /></div>
+  if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Spinner className="text-lv-accent" /></div>
 
   return (
     <>
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-6 lv-rise">
       <div>
-        <h2 className="text-3xl font-black text-white">Inscriptions RP</h2>
-        <p className="text-discord-muted">Gérez les demandes d'inscription au serveur RP depuis Discord.</p>
+        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">Inscriptions RP</h1>
+        <p className="text-lv-muted">Gérez les demandes d'inscription au serveur RP depuis Discord.</p>
       </div>
 
       {msg && (
-        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-discord-success/10 text-discord-success" : "bg-discord-error/10 text-discord-error")}>
-          <AlertCircle className="w-5 h-5" /> {msg.text}
+        <div className={clsx("p-4 rounded-xl text-sm font-bold flex items-center gap-2", msg.type === 'success' ? "bg-[rgba(126,224,168,.12)] text-lv-positive" : "bg-[rgba(255,138,138,.12)] text-lv-negative")}>
+          <Papicon name="alert-circle" size={20} /> {msg.text}
         </div>
       )}
 
       {/* Settings Section */}
       <div className="glass-card p-6 mb-6">
-        <h3 className="text-lg font-bold text-white mb-4">Paramètres Discord</h3>
+        <h3 className="text-lg font-bold text-lv-text mb-4">Paramètres Discord</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <label className="text-xs font-black text-discord-muted uppercase tracking-widest block">Salon Candidatures</label>
+            <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Candidatures</label>
             <input
               type="text"
               value={salonAdmin}
               onChange={e => setSalonAdmin(e.target.value)}
               placeholder="ID du salon Discord"
-              className="glass-input w-full bg-white/5 border-white/10 text-white focus:border-discord-blurple"
+              className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text focus:border-lv-line"
             />
-            <p className="text-[10px] text-discord-muted">Où s'envoie l'embed pour s'inscrire.</p>
+            <p className="text-[10px] text-lv-muted">Où s'envoie l'embed pour s'inscrire.</p>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-black text-discord-muted uppercase tracking-widest block">Salon Réponses</label>
+            <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] block">Salon Réponses</label>
             <input
               type="text"
               value={salonReponses}
               onChange={e => setSalonReponses(e.target.value)}
               placeholder="ID du salon Discord"
-              className="glass-input w-full bg-white/5 border-white/10 text-white focus:border-discord-blurple"
+              className="lv-input w-full bg-[var(--lv-active)] border-lv-line text-lv-text focus:border-lv-line"
             />
-            <p className="text-[10px] text-discord-muted">Où arrivent les demandes remplies par les joueurs.</p>
+            <p className="text-[10px] text-lv-muted">Où arrivent les demandes remplies par les joueurs.</p>
           </div>
         </div>
         <div className="mt-4 flex justify-end gap-3">
           <button
             onClick={saveSettings}
             disabled={savingSettings}
-            className="btn bg-white/10 hover:bg-white/20 text-white px-6 py-2 font-bold rounded-xl transition-all"
+            className="btn bg-[var(--lv-active)] hover:bg-lv-card-hover text-lv-text px-6 py-2 font-bold rounded-xl transition-all"
           >
-            {savingSettings ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Sauvegarder les salons'}
+            {savingSettings ? <Spinner className="mx-auto" /> : 'Sauvegarder les salons'}
           </button>
           <button
             onClick={deployEmbed}
             disabled={deploying}
-            className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-white px-6 py-2 font-bold rounded-xl transition-all flex items-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)]"
+            className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-lv-text px-6 py-2 font-bold rounded-xl transition-all flex items-center gap-2 shadow-[0_0_15px_rgba(88,101,242,0.3)]"
           >
-            {deploying ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Déployer sur Discord'}
+            {deploying ? <Spinner className="mx-auto" /> : 'Déployer sur Discord'}
           </button>
         </div>
       </div>
@@ -265,11 +266,11 @@ export default function AdminInscriptionsPage() {
             key={f}
             onClick={() => setFilter(f)}
             className={clsx(
-              "px-4 py-2 rounded-xl text-sm font-bold transition-all border",
-              filter === f 
-                ? "bg-white/10 text-white border-white/20" 
-                : "bg-transparent text-discord-muted border-transparent hover:bg-white/5 hover:text-white"
-            )}
+ "px-4 py-2 rounded-xl text-sm font-bold transition-all border",
+ filter === f 
+ ? "bg-[var(--lv-active)] text-lv-text border-lv-line" 
+ : "bg-transparent text-lv-muted border-transparent hover:bg-[var(--lv-active)] hover:text-lv-text"
+ )}
           >
             {f === 'pending' && `En attente (${inscriptions.filter(i => i.status === 'pending').length})`}
             {f === 'accepted' && `Acceptées (${inscriptions.filter(i => i.status === 'accepted' || i.status === 'completed').length})`}
@@ -281,49 +282,49 @@ export default function AdminInscriptionsPage() {
 
       <div className="space-y-4">
         {filtered.length === 0 ? (
-          <div className="glass-card text-center py-12 text-discord-muted">
-            <AlertCircle className="w-12 h-12 mx-auto mb-4 opacity-50" />
+          <div className="glass-card text-center py-12 text-lv-muted">
+            <Papicon name="alert-circle" size={48} className="mx-auto mb-4 opacity-50" />
             <p>Aucune inscription trouvée pour ce filtre.</p>
           </div>
         ) : (
           filtered.map(i => (
             <div key={i.id} className="glass-card flex flex-col md:flex-row justify-between gap-6 relative overflow-hidden group">
-              {i.status === 'pending' && <div className="absolute top-0 left-0 w-1 h-full bg-discord-warning" />}
-              {i.status === 'accepted' && <div className="absolute top-0 left-0 w-1 h-full bg-discord-success" />}
-              {i.status === 'refused' && <div className="absolute top-0 left-0 w-1 h-full bg-discord-error" />}
+              {i.status === 'pending' && <div className="absolute top-0 left-0 w-1 h-full bg-[rgba(254,231,92,.14)]" />}
+              {i.status === 'accepted' && <div className="absolute top-0 left-0 w-1 h-full bg-[rgba(126,224,168,.16)]" />}
+              {i.status === 'refused' && <div className="absolute top-0 left-0 w-1 h-full bg-[rgba(255,138,138,.16)]" />}
               
               <div className="flex-1 space-y-4">
                 <div className="flex items-center gap-3">
-                  <h3 className="text-xl font-black text-white">{i.prenom} {i.nom.toUpperCase()}</h3>
-                  <span className="text-xs bg-white/5 text-discord-muted px-2 py-1 rounded-full font-mono">{i.discord_id}</span>
+                  <h3 className="text-xl font-bold text-lv-text">{i.prenom} {i.nom.toUpperCase()}</h3>
+                  <span className="text-xs bg-[var(--lv-active)] text-lv-muted px-2 py-1 rounded-full font-mono">{i.discord_id}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="bg-white/5 p-3 rounded-xl">
-                    <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">Date Naissance</p>
-                    <p className="text-sm text-white font-medium">{i.dob}</p>
+                  <div className="bg-[var(--lv-active)] p-3 rounded-xl">
+                    <p className="text-[10px] font-bold text-lv-muted uppercase tracking-[.06em] mb-1">Date Naissance</p>
+                    <p className="text-sm text-lv-text font-medium">{i.dob}</p>
                   </div>
-                  <div className="bg-white/5 p-3 rounded-xl">
-                    <p className="text-[10px] font-black text-discord-muted uppercase tracking-widest mb-1">Spécialité</p>
-                    <p className="text-sm text-white font-medium">
+                  <div className="bg-[var(--lv-active)] p-3 rounded-xl">
+                    <p className="text-[10px] font-bold text-lv-muted uppercase tracking-[.06em] mb-1">Spécialité</p>
+                    <p className="text-sm text-lv-text font-medium">
                       {i.options?.length ? i.options.join(', ') : 'Aucune'}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex gap-2 mt-2">
-                  <button onClick={() => copyId(i.discord_id)} className="flex items-center gap-1 bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors">
-                    <Copy className="w-3 h-3 text-discord-muted" /> Copier ID
+                  <button onClick={() => copyId(i.discord_id)} className="flex items-center gap-1 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] px-3 py-1.5 rounded-lg text-xs font-medium text-lv-text transition-colors">
+                    <Papicon name="paper" size={12} className="text-lv-muted" /> Copier ID
                   </button>
                   {i.photo && (
-                    <button onClick={() => openPhoto(i.photo)} className="flex items-center gap-1 bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors">
-                      <ImageDown className="w-3 h-3 text-discord-muted" /> Photo
+                    <button onClick={() => openPhoto(i.photo)} className="flex items-center gap-1 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] px-3 py-1.5 rounded-lg text-xs font-medium text-lv-text transition-colors">
+                      <Papicon name="gallery" size={12} className="text-lv-muted" /> Photo
                     </button>
                   )}
                 </div>
                 
-                <p className="text-[10px] text-discord-muted flex items-center gap-1 font-mono">
-                  <Clock className="w-3 h-3" /> Soumis le {new Date(i.created_at).toLocaleString('fr-FR')}
+                <p className="text-[10px] text-lv-muted flex items-center gap-1 font-mono">
+                  <Papicon name="clock" size={12} /> Soumis le {new Date(i.created_at).toLocaleString('fr-FR')}
                 </p>
               </div>
 
@@ -334,18 +335,18 @@ export default function AdminInscriptionsPage() {
                     disabled={actionLoading === i.id}
                     className="btn bg-[#57F287] hover:bg-[#57F287]/80 text-black flex-1 flex items-center justify-center gap-2 font-bold"
                   >
-                    {actionLoading === i.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    {actionLoading === i.id ? <Spinner /> : <Papicon name="check" size={16} />}
                     Accepter
                   </button>
                   <button 
                     onClick={() => handleAction(i.id, 'refused')}
                     disabled={actionLoading === i.id}
-                    className="btn bg-[#ED4245] hover:bg-[#ED4245]/80 text-white flex-1 flex items-center justify-center gap-2 font-bold"
+                    className="btn bg-[#ED4245] hover:bg-[#ED4245]/80 text-lv-text flex-1 flex items-center justify-center gap-2 font-bold"
                   >
-                    {actionLoading === i.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                    {actionLoading === i.id ? <Spinner /> : <Papicon name="cross" size={16} />}
                     Refuser
                   </button>
-                  <p className="text-[10px] text-discord-muted text-center mt-2 hidden md:block">
+                  <p className="text-[10px] text-lv-muted text-center mt-2 hidden md:block">
                     Le joueur recevra une notification automatique sur Discord.
                   </p>
                 </div>
@@ -353,30 +354,30 @@ export default function AdminInscriptionsPage() {
               
               {i.status !== 'pending' && (
                 <div className="flex flex-col gap-2 shrink-0 md:w-48">
-                   <div className="flex flex-col justify-center items-center bg-white/5 rounded-xl border border-white/5 p-3">
+                   <div className="flex flex-col justify-center items-center bg-[var(--lv-active)] rounded-xl border border-lv-line p-3">
                      <p className={clsx(
-                       "text-sm font-black uppercase tracking-widest flex items-center gap-2",
-                       (i.status === 'accepted' || i.status === 'completed') ? "text-discord-success" : "text-discord-error"
-                     )}>
-                       {(i.status === 'accepted' || i.status === 'completed') ? <><Check className="w-5 h-5"/> Acceptée</> : <><X className="w-5 h-5"/> Refusée</>}
+ "text-sm font-bold uppercase tracking-[.06em] flex items-center gap-2",
+ (i.status === 'accepted' || i.status === 'completed') ? "text-lv-positive" : "text-lv-negative"
+ )}>
+                       {(i.status === 'accepted' || i.status === 'completed') ? <><Papicon name="check" size={20} /> Acceptée</> : <><Papicon name="cross" size={20} /> Refusée</>}
                      </p>
                    </div>
                    {i.status === 'accepted' && (
                      <button
                        onClick={() => handleFait(i.id)}
                        disabled={actionLoading === i.id}
-                       className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-white flex items-center justify-center gap-2 font-bold w-full"
+                       className="btn bg-[#5865F2] hover:bg-[#5865F2]/80 text-lv-text flex items-center justify-center gap-2 font-bold w-full"
                      >
-                       {actionLoading === i.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                       {actionLoading === i.id ? <Spinner /> : <Papicon name="check" size={16} />}
                        Fait (Pronote)
                      </button>
                    )}
                    <button
                      onClick={() => handleDelete(i.id)}
                      disabled={actionLoading === i.id}
-                     className="btn bg-transparent border border-discord-error/30 text-discord-error hover:bg-discord-error/10 flex items-center justify-center gap-2 font-bold w-full"
+                     className="btn bg-transparent border border-transparent text-lv-negative hover:bg-[rgba(255,138,138,.12)] flex items-center justify-center gap-2 font-bold w-full"
                    >
-                     {actionLoading === i.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                     {actionLoading === i.id ? <Spinner /> : <Papicon name="cross" size={16} />}
                      Supprimer
                    </button>
                 </div>
@@ -388,19 +389,19 @@ export default function AdminInscriptionsPage() {
     </div>
 
       {acceptModalOpen && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-[#1e1e24] border border-white/10 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
-            <div className="p-6 border-b border-white/10">
-              <h3 className="text-xl font-black text-white">Validation de l'inscription</h3>
-              <p className="text-sm text-discord-muted mt-1">Choisissez la classe dans laquelle ajouter l'élève.</p>
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-lv-bg/60 backdrop-blur-sm lv-rise">
+          <div className="bg-lv-card border border-lv-line rounded-[18px] w-full max-w-md overflow-hidden ">
+            <div className="p-6 border-b border-lv-line">
+              <h3 className="text-xl font-bold text-lv-text">Validation de l'inscription</h3>
+              <p className="text-sm text-lv-muted mt-1">Choisissez la classe dans laquelle ajouter l'élève.</p>
             </div>
             <div className="p-6 space-y-4">
               <div>
-                <label className="text-xs font-black text-discord-muted uppercase tracking-widest mb-2 block">Classe de l'élève</label>
+                <label className="text-xs font-bold text-lv-muted uppercase tracking-[.06em] mb-2 block">Classe de l'élève</label>
                 <select
                   value={selectedClass}
                   onChange={e => setSelectedClass(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white outline-none focus:border-discord-blurple"
+                  className="w-full bg-[var(--lv-active)] border border-lv-line rounded-xl px-4 py-3 text-lv-text outline-none focus:border-lv-line"
                 >
                   <option value="" disabled>-- Sélectionner une classe --</option>
                   {classes.map((c: any) => (
@@ -409,17 +410,17 @@ export default function AdminInscriptionsPage() {
                 </select>
               </div>
             </div>
-            <div className="p-6 bg-black/20 flex justify-end gap-3">
+            <div className="p-6 bg-lv-bg/60 flex justify-end gap-3">
               <button
                 onClick={() => setAcceptModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl font-bold text-discord-muted hover:text-white hover:bg-white/5 transition-colors"
+                className="px-5 py-2.5 rounded-xl font-bold text-lv-muted hover:text-lv-text hover:bg-[var(--lv-active)] transition-colors"
               >
                 Annuler
               </button>
               <button
                 onClick={() => selectedInscriptionId && handleAction(selectedInscriptionId, 'accepted', selectedClass)}
                 disabled={!selectedClass}
-                className="px-5 py-2.5 rounded-xl font-bold bg-discord-success hover:bg-discord-success/80 text-white transition-colors disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl font-bold bg-[rgba(126,224,168,.16)] hover:bg-[rgba(126,224,168,.12)] text-lv-text transition-colors disabled:opacity-50"
               >
                 Confirmer l'ajout
               </button>

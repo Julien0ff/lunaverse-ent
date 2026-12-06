@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { FileText, Check, X, Loader2, AlertCircle } from 'lucide-react'
+import { Papicon } from '@/components/icons/Papicon'
+import { Spinner } from '@/components/ui/Spinner'
 import clsx from 'clsx'
 import Image from 'next/image'
 
@@ -71,34 +72,33 @@ export default function AdminDeclarationsPage() {
   }
 
   return (
-    <div className="space-y-8 animate-fadeIn max-w-6xl">
+    <div className="space-y-8 lv-rise max-w-6xl">
       <div>
-        <h2 className="text-3xl font-black text-white flex items-center gap-3">
-          <FileText className="text-discord-blurple w-8 h-8" />
-          Déclarations Fiscales
-        </h2>
-        <p className="text-discord-muted mt-2">Gérez les demandes de blanchiment et les déclarations d'argent.</p>
+        <h1 className="text-[28px] md:text-[34px] font-extrabold leading-tight tracking-[-.03em] text-lv-text">
+Déclarations Fiscales
+        </h1>
+        <p className="text-lv-muted mt-2">Gérez les demandes de blanchiment et les déclarations d'argent.</p>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-discord-blurple" /></div>
+        <div className="flex justify-center py-20"><Spinner className="text-lv-accent" /></div>
       ) : (
         <div className="space-y-4">
           {declarations.length > 0 ? declarations.map(dec => (
             <div key={dec.id} className="glass-card p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-xl overflow-hidden bg-white/5 border border-white/10 flex-shrink-0">
+                <div className="w-12 h-12 rounded-xl overflow-hidden bg-[var(--lv-active)] border border-lv-line flex-shrink-0">
                   <Image src={dec.profiles?.avatar_url || 'https://cdn.discordapp.com/embed/avatars/0.png'} alt={dec.profiles?.username} width={48} height={48} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-white text-lg">{dec.profiles?.username}</h3>
-                  <p className="text-xs font-bold text-discord-muted uppercase tracking-widest">{new Date(dec.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
+                  <h3 className="font-bold text-lv-text text-lg">{dec.profiles?.username}</h3>
+                  <p className="text-xs font-bold text-lv-muted uppercase tracking-[.06em]">{new Date(dec.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>
                 </div>
               </div>
 
               <div className="flex-1 md:px-8">
-                <p className="text-sm text-gray-300 italic">"{dec.reason}"</p>
-                <p className="text-lg font-black text-discord-success mt-1">{dec.amount.toLocaleString()} €</p>
+                <p className="text-sm text-lv-text-2 italic">"{dec.reason}"</p>
+                <p className="text-lg font-bold text-lv-positive mt-1">{dec.amount.toLocaleString()} €</p>
               </div>
 
               <div className="flex items-center gap-2">
@@ -107,31 +107,31 @@ export default function AdminDeclarationsPage() {
                     <button 
                       onClick={() => handleAction(dec.id, 'accept')}
                       disabled={processing === dec.id}
-                      className="p-3 bg-discord-success/10 hover:bg-discord-success/20 text-discord-success rounded-xl transition-colors font-bold flex items-center gap-2"
+                      className="p-3 bg-[rgba(126,224,168,.12)] hover:bg-[rgba(126,224,168,.12)] text-lv-positive rounded-xl transition-colors font-bold flex items-center gap-2"
                     >
-                      {processing === dec.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Accepter
+                      {processing === dec.id ? <Spinner /> : <Papicon name="check" size={16} />} Accepter
                     </button>
                     <button 
                       onClick={() => handleAction(dec.id, 'refuse', false)}
                       disabled={processing === dec.id}
-                      className="p-3 bg-gray-500/10 hover:bg-gray-500/20 text-gray-400 rounded-xl transition-colors font-bold"
+                      className="p-3 bg-[var(--lv-active)] hover:bg-[var(--lv-active)] text-lv-text-2 rounded-xl transition-colors font-bold"
                     >
                       Refuser
                     </button>
                     <button 
                       onClick={() => handleAction(dec.id, 'refuse', true)}
                       disabled={processing === dec.id}
-                      className="p-3 bg-discord-error/10 hover:bg-discord-error/20 text-discord-error rounded-xl transition-colors font-bold flex items-center gap-2"
+                      className="p-3 bg-[rgba(255,138,138,.12)] hover:bg-[rgba(255,138,138,.12)] text-lv-negative rounded-xl transition-colors font-bold flex items-center gap-2"
                       title="Refuser et appliquer une amende de 20%"
                     >
-                      <AlertCircle className="w-4 h-4" /> Refuser + Amende
+                      <Papicon name="alert-circle" size={16} /> Refuser + Amende
                     </button>
                   </>
                 ) : (
                   <span className={clsx(
-                    "px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest",
-                    dec.status === 'accepted' ? "bg-discord-success/10 text-discord-success border border-discord-success/20" : "bg-discord-error/10 text-discord-error border border-discord-error/20"
-                  )}>
+ "px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-[.06em]",
+ dec.status === 'accepted' ? "bg-[rgba(126,224,168,.12)] text-lv-positive border border-transparent" : "bg-[rgba(255,138,138,.12)] text-lv-negative border border-transparent"
+ )}>
                     {dec.status === 'accepted' ? 'Acceptée' : (dec.has_penalty ? 'Refusée (Amende)' : 'Refusée')}
                   </span>
                 )}
@@ -139,7 +139,7 @@ export default function AdminDeclarationsPage() {
             </div>
           )) : (
             <div className="p-12 text-center glass-card">
-              <p className="text-discord-muted font-medium">Aucune déclaration trouvée.</p>
+              <p className="text-lv-muted font-medium">Aucune déclaration trouvée.</p>
             </div>
           )}
         </div>
