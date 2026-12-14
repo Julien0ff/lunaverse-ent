@@ -1,6 +1,7 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
 import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from './context'
 import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
+import { purgeExpiredCredentials } from '@/lib/pronote-credentials'
 
 /** Periodic jobs started on ready (moved verbatim). */
 export function startSchedulers() {
@@ -275,13 +276,18 @@ export function startSchedulers() {
       console.error('Failed to process course announcements:', err)
     }
 
+    // ── Expired Pronote credentials (every day at 4:30) ──
+    if (now.getHours() === 4 && now.getMinutes() === 30) {
+      await purgeExpiredCredentials(supabase).catch(err => console.error('[Inscriptions]', err.message))
+    }
+
     // ── Automated Pronote Sync (Runs every 10 minutes) ──
     if (now.getMinutes() % 10 === 0) {
       try {
         const pronoteModule: any = await import('../lib/pronote-sync')
-        const syncPronoteData = pronoteModule.syncPronoteData || pronoteModule.default?.syncPronoteData
-        if (typeof syncPronoteData === 'function') {
-          const syncRes = await syncPronoteData()
+        const autoSyncPronote = pronoteModule.autoSyncPronote || pronoteModule.default?.autoSyncPronote
+        if (typeof autoSyncPronote === 'function') {
+          const syncRes = await autoSyncPronote()
           if (syncRes && syncRes.alertsSent > 0) {
             console.log(`[PronoteSync] Sync auto bot : ${syncRes.coursesCount} cours traités, ${syncRes.homeworksCount} devoirs, ${syncRes.alertsSent} alertes Discord envoyées.`)
           }

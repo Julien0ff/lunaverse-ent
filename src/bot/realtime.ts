@@ -184,9 +184,10 @@ export function startRealtime() {
           const rChan = await client.channels.fetch(newRec.responses_channel_id).catch(() => null)
           if (rChan && rChan.isTextBased()) {
             if (newRec.status === 'accepted') {
+              const byPassword = (await getServerSetting('pronote_login_mode', 'discord')) === 'password'
               const infoEmbed = new EmbedBuilder()
                 .setTitle('🎉 Ton inscription est acceptée !')
-                .setDescription(`<@${newRec.discord_id}>, ton inscription a été validée par l'administration.\nTu peux désormais te connecter à l'ENT et à Pronote via les liens ci-dessous.`)
+                .setDescription(`<@${newRec.discord_id}>, ton inscription a été validée par l'administration.\n${byPassword ? 'Tu peux déjà te connecter à l\'ENT. Tes identifiants Pronote arriveront ici dès que ton compte sera créé.' : 'Tu peux désormais te connecter à l\'ENT et à Pronote via les liens ci-dessous.'}`)
                 .setColor(SUCCESS)
 
               const row = new ActionRowBuilder<ButtonBuilder>().addComponents(

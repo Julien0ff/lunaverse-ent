@@ -1,10 +1,20 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
 import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from '../context'
 import type { ButtonInteraction } from 'discord.js'
+import { CREDENTIALS_BUTTON } from '@/lib/inscription-discord'
+import { handleCredentialsButton } from './credentials'
 import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
 
 /** Button handlers (moved verbatim from the interactionCreate listener). */
 export async function handleButton(interaction: ButtonInteraction): Promise<unknown> {
+    if (interaction.customId.startsWith(`${CREDENTIALS_BUTTON}|`)) return handleCredentialsButton(interaction)
+
+    // Old buttons carried the password in their id: no longer honoured.
+    if (interaction.customId.startsWith('rp_rec|')) {
+      await interaction.reply({ content: '⌛ Ce bouton n’est plus valable. Demande à un admin de te renvoyer tes identifiants.', ephemeral: true })
+      return
+    }
+
     if (interaction.customId.startsWith('rp_enroll_start|')) {
       const parts = interaction.customId.split('|')
       if (parts.length < 3) return
@@ -149,104 +159,6 @@ export async function handleButton(interaction: ButtonInteraction): Promise<unkn
       )
 
       await interaction.showModal(modal)
-      return
-    }
-
-    if (interaction.customId.startsWith('rp_accept|')) {
-      if (!await isAdmin(interaction.user.id, interaction)) {
-        await interaction.reply({ content: '❌ Permission refusée.', ephemeral: true })
-        return
-      }
-      const parts = interaction.customId.split('|')
-      if (parts.length < 4) return
-      const targetId = parts[1]
-      const responsesId = parts[2]
-      const predefClasse = parts[3]
-      const messageId = interaction.message.id
-
-      const modal = new ModalBuilder()
-        .setCustomId(`rp_accept_modal|${targetId}|${responsesId}|${messageId}|${predefClasse}`)
-        .setTitle(`Fiche ENT (${predefClasse === 'NOV' ? 'Nova' : 'Nébuleuse'})`)
-
-      const tId = new TextInputBuilder().setCustomId('pronote_id').setLabel('Identifiant').setStyle(TextInputStyle.Short).setRequired(true)
-      const tPass = new TextInputBuilder().setCustomId('pronote_pass').setLabel('Mot de passe').setStyle(TextInputStyle.Short).setRequired(true)
-
-      modal.addComponents(
-        new ActionRowBuilder<TextInputBuilder>().addComponents(tId),
-        new ActionRowBuilder<TextInputBuilder>().addComponents(tPass)
-      )
-
-      await interaction.showModal(modal)
-      return
-    }
-
-    if (interaction.customId.startsWith('rp_change_class|')) {
-      if (!await isAdmin(interaction.user.id, interaction)) {
-        await interaction.reply({ content: '❌ Permission refusée.', ephemeral: true })
-        return
-      }
-      const parts = interaction.customId.split('|')
-      if (parts.length < 3) return
-      const targetId = parts[1]
-      const responsesId = parts[2]
-      const messageId = interaction.message.id
-
-      const sel = new StringSelectMenuBuilder()
-        .setCustomId(`rp_class_sel|${targetId}|${responsesId}|${messageId}`)
-        .setPlaceholder('Choisissez la nouvelle classe')
-        .addOptions(
-          new StringSelectMenuOptionBuilder().setLabel('Nova').setValue('NOV').setEmoji('🌟'),
-          new StringSelectMenuOptionBuilder().setLabel('Nébuleuse').setValue('NÉB').setEmoji('🌌')
-        )
-
-      const row = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(sel)
-      await interaction.reply({ content: 'Modifiez la classe de l\'élève :', components: [row], ephemeral: true })
-      return
-    }
-
-    if (interaction.customId.startsWith('rp_refuse|')) {
-      if (!await isAdmin(interaction.user.id, interaction)) {
-        await interaction.reply({ content: '❌ Permission refusée.', ephemeral: true })
-        return
-      }
-      const targetId = interaction.customId.split('|')[1]
-      try {
-        const guild = interaction.guild
-        if (guild) {
-          const member = await guild.members.fetch(targetId).catch(() => null)
-          if (member) {
-            await member.send('❌ Votre demande d\'inscription RP a été refusée.').catch(() => null)
-          }
-        }
-        await interaction.message.edit({ components: [], content: `❌ Refusé par <@${interaction.user.id}>` })
-      } catch (e) { }
-
-      await interaction.reply({ content: 'Candidature refusée.', ephemeral: true })
-      return
-    }
-
-    if (interaction.customId.startsWith('rp_rec|')) {
-      const parts = interaction.customId.split('|')
-      if (parts.length < 4) return
-      const targetId = parts[1]
-      const pronoteId = parts[2]
-      const pronotePass = parts.slice(3).join('|')
-
-      if (interaction.user.id !== targetId) {
-        await interaction.reply({ content: '❌ Ce bouton ne vous est pas destiné.', ephemeral: true })
-        return
-      }
-
-      const embed = new EmbedBuilder()
-        .setTitle('Vos Identifiants Pronote')
-        .setColor(BLURPLE)
-        .addFields(
-          { name: 'Identifiant', value: `\`${pronoteId}\`` },
-          { name: 'Mot de passe', value: `||${pronotePass}||` }
-        )
-        .setFooter({ text: 'Gardez ces informations confidentielles !' })
-
-      await interaction.reply({ embeds: [embed], ephemeral: true })
       return
     }
 

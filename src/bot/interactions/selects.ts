@@ -44,30 +44,6 @@ export async function handleSelect(interaction: StringSelectMenuInteraction): Pr
     }
 
 
-    if (interaction.customId.startsWith('rp_class_sel|')) {
-      const parts = interaction.customId.split('|')
-      if (parts.length < 4) return
-      const targetId = parts[1]
-      const responsesId = parts[2]
-      const messageId = parts[3]
-      const classe = interaction.values[0]
-
-      const modal = new ModalBuilder()
-        .setCustomId(`rp_accept_modal|${targetId}|${responsesId}|${messageId}|${classe}`)
-        .setTitle(`Fiche ENT (${classe})`)
-
-      const tId = new TextInputBuilder().setCustomId('pronote_id').setLabel('Identifiant').setStyle(TextInputStyle.Short).setRequired(true)
-      const tPass = new TextInputBuilder().setCustomId('pronote_pass').setLabel('Mot de passe').setStyle(TextInputStyle.Short).setRequired(true)
-
-      modal.addComponents(
-        new ActionRowBuilder<TextInputBuilder>().addComponents(tId),
-        new ActionRowBuilder<TextInputBuilder>().addComponents(tPass)
-      )
-
-      await interaction.showModal(modal)
-      return
-    }
-
     if (interaction.customId === 'profil_pronote_choice') {
       const choice = interaction.values[0]
       if (choice === 'no') {
