@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { get } from 'node:https'
 import { assignmentsFromWeek, createSessionHandle, loginCredentials, news, timetableFromWeek, translateToWeekNumber } from '../pawnote/index.js'
 import type { RawAssignment, RawLesson } from './normalize'
 import { addDays, mondayOf } from './time'
@@ -16,7 +17,7 @@ export interface PronoteReading {
 
 /** `refused`: trying again without a human makes things worse. */
 export class PronoteReadError extends Error {
-  constructor(message: string, readonly refused: boolean) { super(message); this.name = 'PronoteReadError' }
+  constructor(message: string, readonly refused: boolean, readonly suspendedIp = false) { super(message); this.name = 'PronoteReadError' }
 }
 
 const STUDENT = 6
@@ -37,7 +38,7 @@ const PASSING = ['BusyPageError', 'RateLimitedError', 'SessionExpiredError', 'Se
 /** During login, an error we do not know is taken for a refusal: we stop rather than insist. */
 export function explain(err: any, loggedIn: boolean): PronoteReadError {
   const name = String(err?.name || '')
-  if (REFUSALS[name]) return new PronoteReadError(REFUSALS[name], true)
+  if (REFUSALS[name]) return new PronoteReadError(REFUSALS[name], true, name === 'SuspendedIPError')
   const passing = loggedIn || PASSING.includes(name) || /fetch failed|network|ECONN|ENOTFOUND|ETIMEDOUT/i.test(`${err?.message} ${err?.cause?.code}`)
   return new PronoteReadError(`${passing ? 'Pronote ne répond pas correctement' : 'Connexion à Pronote impossible'} : ${err?.message || err}`, !passing)
 }
@@ -82,4 +83,16 @@ async function read(username: string, password: string, today: string): Promise<
   } catch (err) {
     throw err instanceof PronoteReadError ? err : explain(err, loggedIn)
   }
+}
+
+/** This machine's public addresses: Pronote suspends one of them, and the admin has to know which. */
+export async function publicIps(): Promise<string[]> {
+  const ask = (family: 4 | 6) => new Promise<string | null>(resolve => {
+    const req = get({ host: 'www.cloudflare.com', path: '/cdn-cgi/trace', family, timeout: 5000 }, res => {
+      let body = ''
+      res.on('data', d => { body += d }).on('end', () => resolve(/^ip=(.+)$/m.exec(body)?.[1].trim() ?? null)).on('error', () => resolve(null))
+    })
+    req.on('timeout', () => req.destroy()).on('error', () => resolve(null))
+  })
+  return (await Promise.all([ask(4), ask(6)])).filter((ip): ip is string => !!ip)
 }

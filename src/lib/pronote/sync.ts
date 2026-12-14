@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { accountSeal, openPassword } from '../pronote-credentials'
 import { courseAlerts, homeworkAlerts, sendAlerts, startEmbed, type AnnouncedCourse, type Directory } from './alerts'
-import { PronoteReadError, readPronote } from './client'
+import { areClassesMatching } from '../classes'
+import { PronoteReadError, publicIps, readPronote } from './client'
 import { publishNews } from './news'
 import { normalizeCourses, normalizeHomeworks, plain, type CourseData, type HomeworkData } from './normalize'
 import { planSync, type Plan } from './plan'
@@ -58,7 +59,7 @@ export async function pronoteTick(db: Db) {
   } finally { running = false }
 }
 
-export async function syncAccount(db: Db, account: PronoteAccount, read = readPronote) {
+export async function syncAccount(db: Db, account: PronoteAccount, read = readPronote, ownIps = publicIps) {
   // Only if nothing changed since we read it: a new password must not be paused by the old one's failure.
   const save = (values: Record<string, unknown>) => db.from(ACCOUNTS).update(values).eq('class_name', account.class_name).eq('password_encrypted', account.password_encrypted)
   check(await save({ last_attempt_at: new Date().toISOString(), sync_requested_at: null }))
@@ -70,7 +71,7 @@ export async function syncAccount(db: Db, account: PronoteAccount, read = readPr
     const now = parisNow()
     const reading = await read(account.login, password, now.date)
     const result = await store(db, account.class_name, reading, now)
-    const otherClass = reading.accountClass && plain(reading.accountClass) !== plain(account.class_name)
+    const otherClass = reading.accountClass && !areClassesMatching(reading.accountClass, account.class_name)
     check(await save({
       paused: false, failures: 0, last_error: null, last_synced_at: new Date().toISOString(), account_name: reading.accountName,
       course_count: result.courses, homework_count: result.homeworks,
@@ -81,7 +82,11 @@ export async function syncAccount(db: Db, account: PronoteAccount, read = readPr
     return result
   } catch (err: any) {
     const refused = err instanceof PronoteReadError && err.refused
-    const { error } = await save({ paused: refused, failures: (account.failures || 0) + 1, last_error: String(err?.message || err).slice(0, 500) })
+    // Shown to admins only, on the Pronote page.
+    const ips = err instanceof PronoteReadError && err.suspendedIp ? await ownIps() : []
+    const warning = ips.length ? `Adresse${ips.length > 1 ? 's' : ''} du bot à débloquer dans Pronote : ${ips.join(' et ')}` : null
+    if (warning) console.error(`[Pronote] ${warning}`)
+    const { error } = await save({ warning, paused: refused, failures: (account.failures || 0) + 1, last_error: String(err?.message || err).slice(0, 500) })
     console.error(`[Pronote] ${account.class_name} : ${err?.message || err}${refused ? ' Synchro en pause.' : ''}`)
     if (error) console.error('[Pronote]', error.message)
     return null

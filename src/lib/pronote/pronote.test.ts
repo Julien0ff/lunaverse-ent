@@ -110,7 +110,7 @@ describe('sync', () => {
   let db: ReturnType<typeof fakeDb>, posts: any[]
   const account = () => db.tables.pronote_accounts[0] as PronoteAccount & Record<string, any>
   const courses = () => db.tables.timetable_courses as any[]
-  const sync = (r: PronoteReading | Error) => syncAccount(db, { ...account() }, async () => { if (r instanceof Error) throw r; return r })
+  const sync = (r: PronoteReading | Error) => syncAccount(db, { ...account() }, async () => { if (r instanceof Error) throw r; return r }, async () => ['203.0.113.7', '2001:db8::7'])
   const titles = () => posts.flatMap(p => p.embeds.map((e: any) => e.title))
 
   beforeEach(() => {
@@ -204,8 +204,17 @@ describe('sync', () => {
     await sync(explain(Object.assign(new Error('x'), { name: 'SuspendedIPError' }), true))
     expect(account()).toMatchObject({ paused: true, failures: 2 })
     expect(account().last_error).toContain('adresse IP')
+    expect(account().warning).toBe('Adresses du bot à débloquer dans Pronote : 203.0.113.7 et 2001:db8::7')
     expect(courses()).toHaveLength(6)
     expect(isDue(account(), Date.now() + 1e9)).toBe(false)
+  })
+
+  it('warns about an account of another class, not about another name of the same one', async () => {
+    Object.assign(account(), { class_name: '3eA', password_encrypted: sealPassword('pw', accountSeal('3eA')) })
+    await sync(reading())
+    expect(account()).toMatchObject({ warning: null, course_count: 6 })
+    await sync({ ...reading(), accountClass: '4B' })
+    expect(account().warning).toContain('4B')
   })
 
   it('does not pause a password typed while the old one was being refused', async () => {
