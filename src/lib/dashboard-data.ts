@@ -6,6 +6,9 @@ export type Course = {
   room?: string | null
   /** 0 = Sunday … 6 = Saturday */
   day_of_week: number
+  /** YYYY-MM-DD; absent for a course held every week */
+  course_date?: string | null
+  status?: string
   start_time: string
   end_time: string
 }
@@ -28,17 +31,18 @@ export function greeting(now: Date): 'Bonjour' | 'Bonsoir' {
   return now.getHours() >= 18 ? 'Bonsoir' : 'Bonjour'
 }
 
-/** The course under way or next today, else the first course of the next day that has any (within 7 days). */
+/** Whether a course takes place on that day. */
+export const isOn = (c: Pick<Course, 'course_date' | 'day_of_week'>, date: string, day: number) =>
+  c.course_date ? c.course_date === date : c.day_of_week === day
+
+/** The course under way or next today, else the first of the next day that has any (within 7 days). Skips cancelled ones. */
 export function nextLesson(courses: Course[], now: Date): Course | null {
-  const byStart = [...courses].sort((a, b) => a.start_time.localeCompare(b.start_time))
-  const today = now.getDay()
+  const byStart = courses.filter(c => c.status !== 'annule' && c.status !== 'prof_absent').sort((a, b) => a.start_time.localeCompare(b.start_time))
   const time = hhmm(now)
-  const current = byStart.find(c => c.day_of_week === today && c.end_time.slice(0, 5) > time)
-  if (current) return current
-  for (let offset = 1; offset <= 7; offset++) {
-    const day = (today + offset) % 7
-    const first = byStart.find(c => c.day_of_week === day)
-    if (first) return first
+  for (let offset = 0; offset <= 7; offset++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
+    const found = byStart.find(c => isOn(c, localDate(d), d.getDay()) && (offset > 0 || c.end_time.slice(0, 5) > time))
+    if (found) return found
   }
   return null
 }

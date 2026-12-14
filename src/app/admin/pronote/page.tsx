@@ -1,318 +1,199 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Papicon } from '@/components/icons/Papicon'
-import { Spinner } from '@/components/ui/Spinner'
-import { PageHeader } from '@/components/ui/PageHeader'
+import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
 import { Field } from '@/components/ui/Field'
-import { Badge } from '@/components/ui/Badge'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { Notice } from '@/components/ui/Notice'
-import clsx from 'clsx'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { Spinner } from '@/components/ui/Spinner'
+import { Switch } from '@/components/ui/Switch'
+import { longDate, parisNow } from '@/lib/pronote/time'
 
-interface PronoteStatus {
-  isConnected: boolean
-  tokenExpired?: boolean
-  lastError?: string | null
-  lastErrorAt?: string | null
-  lastSyncLogs?: string[]
-  lastSyncErrors?: string[]
-  url?: string
-  username?: string
-  accountName?: string
-  kind?: number
-  connectedAt?: string
-  lastSyncedAt?: string | null
+interface Account {
+  class_name: string
+  login: string
+  paused: boolean
+  last_error: string | null
+  warning: string | null
+  account_name: string | null
+  course_count: number
+  homework_count: number
+  sync_requested_at: string | null
+  last_attempt_at: string | null
+  last_synced_at: string | null
+}
+interface Group { name: string; club: string | null; suggestion: string | null }
+interface State { accounts: Account[]; classes: string[]; clubs: string[]; groups: Group[]; noClubSeesAll: boolean }
+
+const API = '/api/admin/pronote/accounts'
+const moment = (iso: string) => {
+  const at = parisNow(new Date(iso))
+  return `${at.date === parisNow().date ? 'aujourd’hui' : longDate(at.date)} à ${at.time.slice(0, 5)}`
 }
 
 export default function AdminPronotePage() {
-  const [loading, setLoading] = useState(true)
+  const [state, setState] = useState<State | null>(null)
+  const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [form, setForm] = useState<{ class_name: string; login: string; password: string } | null>(null)
 
-  // État Pronote Direct
-  const [status, setStatus] = useState<PronoteStatus | null>(null)
-  const [qrInput, setQrInput] = useState('')
-  const [pinInput, setPinInput] = useState('')
-  const [pinUnlockInput, setPinUnlockInput] = useState('')
-  const [verifyPinLoading, setVerifyPinLoading] = useState(false)
-  const [pairingLoading, setPairingLoading] = useState(false)
-  const [syncLoading, setSyncLoading] = useState(false)
-  const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  const [showHelp, setShowHelp] = useState(false)
-
-  useEffect(() => {
-    loadPronoteStatus()
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(API)
+      if (!res.ok) throw new Error()
+      setState(await res.json())
+    } catch { setMsg({ type: 'error', text: 'Impossible de charger les réglages Pronote.' }) }
   }, [])
+  useEffect(() => { load() }, [load])
 
-  const loadPronoteStatus = async () => {
-    setLoading(true)
+  // The bot answers within a minute: watch for it while a request is waiting.
+  const waiting = !!state?.accounts.some(a => a.sync_requested_at)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(load, 10_000)
+    return () => clearInterval(timer)
+  }, [waiting, load])
+
+  const send = async (key: string, method: string, body: unknown, done: string | null, url = API) => {
+    setBusy(key); setMsg(null)
     try {
-      const res = await fetch('/api/admin/pronote/connect')
-      if (res.ok) {
-        const data = await res.json()
-        setStatus(data)
-      }
-    } catch (e) {
-      console.error('Erreur chargement statut Pronote:', e)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handlePairing = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!qrInput.trim() || !pinInput.trim()) {
-      setFeedbackMsg({ type: 'error', text: 'Veuillez saisir les données du QR Code et votre code PIN à 4 chiffres.' })
-      return
-    }
-
-    setPairingLoading(true)
-    setFeedbackMsg(null)
-    try {
-      const res = await fetch('/api/admin/pronote/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'pair', qr: qrInput, pin: pinInput }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        throw new Error(data.error || "Échec de l'association Pronote.")
-      }
-      setFeedbackMsg({
-        type: 'success',
-        text: `Compte Pronote (${data.accountName || data.username}) associé avec succès !${typeof data.coursesCount === 'number' && data.coursesCount > 0 ? ` (${data.coursesCount} cours, ${data.homeworksCount} devoirs synchronisés)` : ''}`,
-      })
-      setQrInput('')
-      setPinInput('')
-      await loadPronoteStatus()
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'L’opération a échoué.')
+      if (done) setMsg({ type: 'success', text: done })
+      await load()
+      return true
     } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || "Erreur lors de l'appairage." })
-    } finally {
-      setPairingLoading(false)
-    }
+      setMsg({ type: 'error', text: err.message })
+      return false
+    } finally { setBusy(null) }
   }
 
-  const handleSyncNow = async () => {
-    setSyncLoading(true)
-    setFeedbackMsg(null)
-    try {
-      const res = await fetch('/api/admin/pronote/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'sync' }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Erreur lors de la synchronisation.')
-      const errorDetails = Array.isArray(data.syncErrors) && data.syncErrors.length > 0
-        ? ` — Erreurs détectées : ${data.syncErrors.slice(0, 2).join(' ; ')}`
-        : ''
-      setFeedbackMsg({
-        type: data.syncErrors?.length && data.coursesCount === 0 ? 'error' : 'success',
-        text: `Synchronisation terminée ! (${data.coursesCount} cours traités, ${data.homeworksCount} devoirs${data.newsSent ? `, ${data.newsSent} annonce(s)/sondage(s)` : ''}${typeof data.alertsSent === 'number' ? `, ${data.alertsSent} alerte(s) Discord` : ''})${errorDetails}`,
-      })
-      await loadPronoteStatus()
-    } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Erreur lors de la synchronisation.' })
-    } finally {
-      setSyncLoading(false)
-    }
-  }
+  if (!state) return (
+    <div className="max-w-4xl">
+      <Skeleton className="mb-6 h-10 w-64 rounded-xl" />
+      {msg ? <Notice tone="negative">{msg.text}</Notice> : <Skeleton className="h-[320px] rounded-[var(--lv-r-card)]" />}
+    </div>
+  )
 
-  const handleVerifyPin = async () => {
-    if (!pinUnlockInput.trim()) {
-      setFeedbackMsg({ type: 'error', text: 'Veuillez saisir votre code PIN à 4 chiffres.' })
-      return
-    }
-    setVerifyPinLoading(true)
-    setFeedbackMsg(null)
-    try {
-      const res = await fetch('/api/admin/pronote/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'verify_pin', pin: pinUnlockInput.trim() }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Erreur lors de la validation du code PIN.')
-      setFeedbackMsg({
-        type: data.warning || (data.sync?.syncErrors?.length && (data.sync?.coursesCount ?? 0) === 0) ? 'error' : 'success',
-        text: data.message || `Code PIN validé avec succès ! Synchronisation terminée (${data.sync?.coursesCount ?? 0} cours, ${data.sync?.homeworksCount ?? 0} devoirs${data.sync?.newsSent ? `, ${data.sync.newsSent} actualité(s)` : ''}).`,
-      })
-      setPinUnlockInput('')
-      await loadPronoteStatus()
-    } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Erreur lors de la validation du code PIN.' })
-    } finally {
-      setVerifyPinLoading(false)
-    }
-  }
-
-  const handleDisconnect = async () => {
-    if (!confirm('Êtes-vous sûr de vouloir déconnecter le compte Pronote de l\'ENT ?')) return
-    try {
-      await fetch('/api/admin/pronote/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'disconnect' }),
-      })
-      await loadPronoteStatus()
-      setQrInput('')
-      setPinInput('')
-      setFeedbackMsg({ type: 'success', text: 'Compte Pronote déconnecté. Veuillez générer un nouveau QR Code sur Pronote.' })
-    } catch (e) {
-      console.error(e)
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="max-w-4xl">
-        <Skeleton className="mb-6 h-10 w-64 rounded-xl" />
-        <Skeleton className="h-[320px] rounded-[var(--lv-r-card)]" />
+  const freeClasses = state.classes.filter(c => !state.accounts.some(a => a.class_name === c))
+  const isNew = !!form && !state.accounts.some(a => a.class_name === form.class_name)
+  const accountForm = form && (
+    <form
+      onSubmit={async e => {
+        e.preventDefault()
+        if (await send('form', 'PUT', form, 'Compte enregistré. Le bot se connecte à Pronote dans la minute.')) setForm(null)
+      }}
+      className="mt-5 space-y-4 border-t border-lv-line pt-5"
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field id="pn-class" label="Classe">
+          <select id="pn-class" value={form.class_name} disabled={!isNew} onChange={e => setForm({ ...form, class_name: e.target.value })} className="lv-input disabled:opacity-60">
+            {(isNew ? freeClasses : [form.class_name]).map(c => <option key={c}>{c}</option>)}
+          </select>
+        </Field>
+        <Field id="pn-login" label="Identifiant Pronote">
+          <input id="pn-login" required autoComplete="off" value={form.login} onChange={e => setForm({ ...form, login: e.target.value })} className="lv-input" />
+        </Field>
+        <Field id="pn-password" label="Mot de passe">
+          <input id="pn-password" required type="password" autoComplete="new-password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="lv-input" />
+        </Field>
       </div>
-    )
-  }
-
-  const expired = !!status?.tokenExpired
-  const connected = !!status?.isConnected
-  const statusBadge = expired
-    ? <Badge tone="negative">Session expirée</Badge>
-    : connected ? <Badge tone="positive">Connecté</Badge> : <Badge>Non associé</Badge>
-  const needsRepair = feedbackMsg?.type === 'error' && ['expiré', 'révoqué', 'challenge', 'credentials'].some(k => feedbackMsg.text.includes(k))
-  const STEPS = [
-    ['Afficher le QR code', <>Sur Pronote, avec un compte qui voit les cours (vie scolaire, direction ou professeur), ouvrez <strong className="text-lv-text">« Code à flasher »</strong> en haut à droite.</>],
-    ['Choisir un code PIN', <>Pronote demande un code à 4 chiffres. Gardez-le : il sert juste après.</>],
-    ['Associer l’ENT', <>Collez le texte du QR code et le PIN ci-dessous. L’ENT garde ensuite la synchronisation active en continu.</>],
-  ] as const
+      <p className="text-[13px] text-lv-muted">Utilise un élève fictif de la classe, inscrit dans tous les groupes de club. Le mot de passe est chiffré et n’est plus jamais affiché.</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => setForm(null)} className="btn btn-ghost">Annuler</button>
+        <button type="submit" disabled={busy === 'form'} className="btn btn-primary disabled:opacity-50">{busy === 'form' ? <Spinner /> : 'Enregistrer'}</button>
+      </div>
+    </form>
+  )
 
   return (
-    <div className="max-w-4xl">
-      <PageHeader
-        title="Pronote"
-        subtitle="Synchronisation de l’emploi du temps du week-end (12 h – 19 h 30) et des devoirs."
-        actions={<button onClick={() => setShowHelp(!showHelp)} aria-expanded={showHelp} className="btn btn-ghost"><Papicon name="info" size={18} /> {showHelp ? 'Masquer le guide' : 'Comment associer'}</button>}
-      />
+    <div className="max-w-4xl space-y-4">
+      <PageHeader title="Pronote" subtitle="Le bot lit l’emploi du temps et les devoirs toutes les 15 minutes, avec un compte élève par classe." />
+      {msg && <Notice tone={msg.type === 'success' ? 'positive' : 'negative'}>{msg.text}</Notice>}
 
-      {showHelp && (
-        <Card index={0} className="mb-4">
-          <ol className="grid gap-4 md:grid-cols-3">
-            {STEPS.map(([title, text], i) => (
-              <li key={title} className="flex gap-3">
-                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--lv-accent)] text-[14px] font-bold text-white">{i + 1}</span>
-                <div className="text-[14px] text-lv-text-2"><p className="mb-0.5 font-semibold text-lv-text">{title}</p>{text}</div>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      )}
-
-      <Card index={1}>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <span className={clsx('flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-[14px]', expired ? 'bg-[rgba(255,138,138,.12)] text-lv-negative' : connected ? 'bg-[rgba(126,224,168,.12)] text-lv-positive' : 'bg-[var(--lv-active)] text-lv-muted')}>
-            <Papicon name="phone" size={22} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[17px] font-bold text-lv-text">Liaison Pronote</h2>
-              {statusBadge}
-              {connected && !expired && <Badge tone="accent">Synchro auto · 10 min</Badge>}
-            </div>
-            <p className="mt-1 text-[14px] text-lv-text-2 [overflow-wrap:anywhere]">
-              {expired
-                ? 'Le jeton a expiré. Associez à nouveau le compte pour relancer la synchronisation.'
-                : connected
-                ? <>Compte <strong className="text-lv-text">{status!.accountName || status!.username}</strong> · {status!.url}</>
-                : 'Associez un compte Pronote pour synchroniser automatiquement l’emploi du temps et les devoirs.'}
-            </p>
-          </div>
-          {(connected || expired) && (
-            <div className="flex flex-wrap gap-2">
-              {!expired && (
-                <button onClick={handleSyncNow} disabled={syncLoading} className="btn btn-primary disabled:opacity-50">{syncLoading ? <Spinner /> : 'Synchroniser'}</button>
-              )}
-              <button onClick={handleDisconnect} className="btn btn-ghost">{expired ? 'Associer à nouveau' : 'Déconnecter'}</button>
-            </div>
+      <Card index={0}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[17px] font-bold text-lv-text">Comptes de synchro</h2>
+          {!form && freeClasses.length > 0 && (
+            <button onClick={() => setForm({ class_name: freeClasses.find(c => c === '3GA') || freeClasses[0], login: '', password: '' })} className={state.accounts.length ? 'btn btn-ghost' : 'btn btn-primary'}>
+              <Papicon name="add" size={18} /> Ajouter un compte
+            </button>
           )}
         </div>
+        {!state.accounts.length && !form && <p className="mt-2 text-[14px] text-lv-text-2">Aucun compte pour l’instant : l’emploi du temps et les devoirs ne sont pas synchronisés.</p>}
 
-        {expired && (
-          <Notice tone="negative" className="mt-4">
-            Pronote a invalidé la session mobile. Cliquez sur « Associer à nouveau », générez un nouveau QR code sur Pronote, puis validez.
-          </Notice>
-        )}
-
-        {feedbackMsg && (
-          <div className="mt-4 space-y-2">
-            <Notice tone={feedbackMsg.type === 'success' ? 'positive' : 'negative'}>{feedbackMsg.text}</Notice>
-            {needsRepair && (
-              <button onClick={async () => {
-                await handleDisconnect()
-                setFeedbackMsg({ type: 'error', text: 'Compte déconnecté. Générez un nouveau QR code sur Pronote et collez-le ci-dessous avec votre code PIN.' })
-              }} className="btn btn-ghost">Associer avec un nouveau QR code</button>
-            )}
-          </div>
-        )}
-
-        {connected ? (
-          <div className="mt-5 space-y-4 border-t border-lv-line pt-5">
-            <dl className="grid gap-3 sm:grid-cols-3">
-              {[
-                ['Dernière synchro', status!.lastSyncedAt ? new Date(status!.lastSyncedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Jamais'],
-                ['Créneaux', 'Samedi et dimanche, 12 h – 19 h 30'],
-                ['Classes', '3GA (2GT1, 3PM, 2PRO1 masquées)'],
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-[14px] bg-[var(--lv-active)] px-4 py-3">
-                  <dt className="text-[12px] text-lv-muted">{k}</dt>
-                  <dd className="text-[14px] font-semibold text-lv-text">{v}</dd>
-                </div>
-              ))}
-            </dl>
-
-            <div className="rounded-[16px] bg-[var(--lv-active)] p-4">
-              <p className="flex items-center gap-2 text-[14px] font-semibold text-lv-text"><Papicon name="lock" size={16} /> Code PIN de confirmation</p>
-              <p className="mt-1 text-[13px] text-lv-muted">Si Pronote bloque les droits ou que la synchro remonte 0 cours ou 0 devoir, entrez ici votre PIN pour valider l’appareil.</p>
-              <div className="mt-3 flex gap-2">
-                <input type="password" inputMode="numeric" maxLength={6} placeholder="PIN" aria-label="Code PIN" value={pinUnlockInput} onChange={e => setPinUnlockInput(e.target.value)} className="lv-input max-w-[160px] tracking-[.3em]" />
-                <button onClick={handleVerifyPin} disabled={verifyPinLoading} className="btn btn-ghost disabled:opacity-50">{verifyPinLoading ? <Spinner /> : 'Valider le PIN'}</button>
+        <ul className="mt-4 space-y-3">
+          {state.accounts.map(a => (
+            <li key={a.class_name} className="rounded-[16px] bg-[var(--lv-active)] p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-[16px] font-bold text-lv-text">{a.class_name}</h3>
+                {a.sync_requested_at ? <Badge tone="accent">Synchro demandée</Badge>
+                  : a.paused ? <Badge tone="negative">En pause</Badge>
+                  : a.last_error ? <Badge tone="warning">Nouvel essai bientôt</Badge>
+                  : a.last_synced_at ? <Badge tone="positive">À jour</Badge> : <Badge>Jamais synchronisé</Badge>}
               </div>
-            </div>
+              <p className="mt-1 text-[13px] text-lv-text-2 [overflow-wrap:anywhere]">
+                {a.account_name || a.login}
+                {a.last_synced_at && <> · {a.course_count} cours et {a.homework_count} devoir{a.homework_count > 1 ? 's' : ''} sur 3 semaines · {moment(a.last_synced_at)}</>}
+              </p>
+              {a.last_error && <Notice tone="negative" className="mt-3">{a.last_error}</Notice>}
+              {a.warning && <Notice tone="warning" className="mt-3">{a.warning}</Notice>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  onClick={() => send(a.class_name, 'POST', { class_name: a.class_name }, null)}
+                  disabled={busy === a.class_name || !!a.sync_requested_at}
+                  className="btn btn-primary disabled:opacity-50"
+                >
+                  {busy === a.class_name || a.sync_requested_at ? <><Spinner /> En attente du bot</> : a.paused ? 'Réessayer' : 'Synchroniser'}
+                </button>
+                <button onClick={() => setForm({ class_name: a.class_name, login: a.login, password: '' })} className="btn btn-ghost">Changer le compte</button>
+                <button
+                  onClick={() => { if (confirm(`Arrêter la synchro de la ${a.class_name} ?`)) send(a.class_name, 'DELETE', null, 'Compte retiré.', `${API}?class=${encodeURIComponent(a.class_name)}`) }}
+                  className="btn btn-ghost"
+                >Retirer</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {accountForm}
+      </Card>
 
-            {((status!.lastSyncLogs && status!.lastSyncLogs.length > 0) || (status!.lastSyncErrors && status!.lastSyncErrors.length > 0) || status!.lastError) && (
-              <details className="lv-collapse group rounded-[16px] bg-[var(--lv-active)]">
-                <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 px-4 text-[14px] font-semibold text-lv-text [&::-webkit-details-marker]:hidden">
-                  Journal de la dernière synchro
-                  {(status!.lastError || (status!.lastSyncErrors?.length ?? 0) > 0) && <Badge tone="negative">Erreurs</Badge>}
-                  <Papicon name="chevron-down" size={16} className="ml-auto text-lv-muted transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="space-y-2 px-4 pb-4">
-                  {status!.lastError && <p className="text-[13px] font-semibold text-lv-negative">Dernière erreur : {status!.lastError}</p>}
-                  {status!.lastSyncErrors && status!.lastSyncErrors.length > 0 && (
-                    <div className="space-y-0.5 text-[13px] text-lv-negative">{status!.lastSyncErrors.map((err, i) => <p key={i}>{err}</p>)}</div>
-                  )}
-                  {status!.lastSyncLogs && status!.lastSyncLogs.length > 0 && (
-                    <pre className="max-h-64 overflow-auto rounded-[12px] bg-lv-bg/70 p-3 font-mono text-[12px] leading-relaxed text-lv-text-2 whitespace-pre-wrap">{status!.lastSyncLogs.join('\n')}</pre>
-                  )}
-                </div>
-              </details>
-            )}
-          </div>
+      <Card index={1}>
+        <h2 className="text-[17px] font-bold text-lv-text">Groupes et clubs</h2>
+        <p className="mt-1 text-[14px] text-lv-text-2">Relie chaque groupe Pronote à un club : seuls ses membres verront ses cours. Un groupe non relié reste visible par toute la classe.</p>
+        {!state.groups.length ? (
+          <p className="mt-4 text-[14px] text-lv-muted">Les groupes apparaîtront ici après la première synchro.</p>
         ) : (
-          <form onSubmit={handlePairing} className="mt-5 space-y-4 border-t border-lv-line pt-5">
-            <Field id="pn-qr" label="Texte du QR code Pronote">
-              <textarea id="pn-qr" rows={3} value={qrInput} onChange={e => setQrInput(e.target.value)} className="lv-input font-mono text-[13px]"
-                placeholder='{"login":"…","jeton":"…","url":"https://pronote.lunaverse.fr/mobile.viescolaire.html"}' />
-            </Field>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <Field id="pn-pin" label="Code PIN">
-                <input id="pn-pin" type="password" inputMode="numeric" maxLength={8} placeholder="1234" value={pinInput} onChange={e => setPinInput(e.target.value)} className="lv-input tracking-[.3em] sm:w-40" />
-              </Field>
-              <button type="submit" disabled={pairingLoading} className="btn btn-primary sm:ml-auto disabled:opacity-50">
-                {pairingLoading ? <><Spinner /> Association…</> : 'Associer l’ENT à Pronote'}
-              </button>
-            </div>
-            <Notice tone="warning">Un QR code Pronote ne sert qu’une fois et expire au bout de 10 minutes. En cas de doute, fermez la fenêtre du QR code sur Pronote et rouvrez-la.</Notice>
-          </form>
+          <ul className="mt-4 space-y-3">
+            {state.groups.map((g, i) => (
+              <li key={g.name} className="grid items-center gap-2 rounded-[16px] bg-[var(--lv-active)] p-4 sm:grid-cols-[1fr_auto_auto]">
+                <label htmlFor={`group-${i}`} className="min-w-0 text-[14px] font-semibold text-lv-text [overflow-wrap:anywhere]">{g.name}</label>
+                {!g.club && g.suggestion ? (
+                  <button disabled={busy === g.name} onClick={() => send(g.name, 'PATCH', { group: g.name, club: g.suggestion }, null)} className="btn btn-primary disabled:opacity-50">
+                    Relier à {g.suggestion}
+                  </button>
+                ) : <span className="hidden sm:block" />}
+                <select id={`group-${i}`} value={g.club || ''} disabled={busy === g.name} onChange={e => send(g.name, 'PATCH', { group: g.name, club: e.target.value || null }, null)} className="lv-input sm:w-56">
+                  <option value="">Non relié</option>
+                  {Array.from(new Set([...state.clubs, ...(g.club ? [g.club] : [])])).map(c => <option key={c}>{c}</option>)}
+                </select>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
+
+      <Switch
+        checked={state.noClubSeesAll}
+        disabled={busy === 'noclub'}
+        onChange={next => send('noclub', 'PATCH', { noClubSeesAll: next }, null)}
+        label="Les élèves sans club voient tous les cours de club"
+        description="À désactiver quand les clubs de tous les élèves sont renseignés dans Inscriptions."
+      />
     </div>
   )
 }

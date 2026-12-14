@@ -3,6 +3,7 @@ import { memorySettings, pendingRegistrations, getServerSetting, setServerSettin
 import { runDepartureSweep } from './departures'
 import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
 import { purgeExpiredCredentials } from '@/lib/pronote-credentials'
+import { announceStartingCourses, pronoteTick } from '@/lib/pronote/sync'
 
 /** Periodic jobs started on ready (moved verbatim). */
 export function startSchedulers() {
@@ -184,68 +185,8 @@ export function startSchedulers() {
         return { channelId: '', roleMention: '' }
       }
 
-      // 2. Automated Weekend Timetable Announcements (Samedi=6, Dimanche=0, entre 12h00 et 19h30)
-      const currentDay = now.getDay()
-      if (currentDay === 6 || currentDay === 0) {
-        const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`
-        const todayStr = now.toISOString().split('T')[0]
-
-        // Fetch courses starting now
-        const { data: activeCourses } = await supabase
-          .from('timetable_courses')
-          .select('*')
-          .eq('day_of_week', currentDay)
-          .lte('start_time', currentTimeStr)
-          .gte('end_time', currentTimeStr)
-          .or(`last_announced_date.is.null,last_announced_date.neq.${todayStr}`)
-
-        for (const course of activeCourses || []) {
-          const { channelId, roleMention } = getClassInfo(course.target_class)
-          if (channelId) {
-            const channel = client.channels.cache.get(channelId)
-            if (channel && channel.isTextBased()) {
-              const startStr = course.start_time?.slice(0, 5)
-              const endStr = course.end_time?.slice(0, 5)
-
-              let embed
-              if (course.status === 'annule' || course.status === 'prof_absent') {
-                embed = new EmbedBuilder()
-                  .setTitle(`🚫 COURS ANNULÉ : ${course.subject.toUpperCase()}`)
-                  .setColor(0xED4245)
-                  .setDescription(`⚠️ **Le cours prévu de ${startStr} à ${endStr} n'aura pas lieu !**\n\n**Motif :** ${course.status_note || (course.status === 'prof_absent' ? 'Professeur absent' : 'Cours annulé')}`)
-                  .setFooter({ text: 'LunaVerse ENT — Emploi du Temps' })
-                  .setTimestamp()
-              } else if (course.status === 'modifie' || course.status === 'deplace') {
-                embed = new EmbedBuilder()
-                  .setTitle(`⚠️ COURS MODIFIÉ : ${course.subject.toUpperCase()}`)
-                  .setColor(0xFEE75C)
-                  .setDescription(`**Attention, modification pour votre cours de ${startStr} à ${endStr} :**\n\n**Salle :** **${course.room}**\n**Professeur :** ${course.teacher_name || 'Non spécifié'}\n${course.status_note ? `*${course.status_note}*` : ''}`)
-                  .setFooter({ text: 'LunaVerse ENT — Emploi du Temps' })
-                  .setTimestamp()
-              } else {
-                embed = new EmbedBuilder()
-                  .setTitle(`📚 DÉBUT DU COURS : ${course.subject.toUpperCase()}`)
-                  .setColor(0x5865F2)
-                  .setDescription(
-                    `**Horaire :** ${startStr} - ${endStr}\n` +
-                    `**Salle :** ${course.room}\n` +
-                    `**Professeur :** ${course.teacher_name || 'Non spécifié'}`
-                  )
-                  .setFooter({ text: 'LunaVerse ENT — Emploi du Temps' })
-                  .setTimestamp()
-              }
-
-              await (channel as any).send({
-                content: roleMention ? `${roleMention} Information cours :` : undefined,
-                embeds: [embed]
-              }).catch(() => null)
-            }
-          }
-
-          // Mark as announced for today
-          await supabase.from('timetable_courses').update({ last_announced_date: todayStr }).eq('id', course.id)
-        }
-      }
+      // 2. Courses starting now, on their date (or every week for those entered by hand)
+      await announceStartingCourses(supabase)
 
       // 3. Manual Course Announcements Scheduler (course_announcements table)
       const { data: announcements } = await supabase
@@ -285,23 +226,8 @@ export function startSchedulers() {
       await purgeExpiredCredentials(supabase).catch(err => console.error('[Inscriptions]', err.message))
     }
 
-    // ── Automated Pronote Sync (Runs every 10 minutes) ──
-    if (now.getMinutes() % 10 === 0) {
-      try {
-        const pronoteModule: any = await import('../lib/pronote-sync')
-        const autoSyncPronote = pronoteModule.autoSyncPronote || pronoteModule.default?.autoSyncPronote
-        if (typeof autoSyncPronote === 'function') {
-          const syncRes = await autoSyncPronote()
-          if (syncRes && syncRes.alertsSent > 0) {
-            console.log(`[PronoteSync] Sync auto bot : ${syncRes.coursesCount} cours traités, ${syncRes.homeworksCount} devoirs, ${syncRes.alertsSent} alertes Discord envoyées.`)
-          }
-        }
-      } catch (err: any) {
-        if (!err?.message?.includes("n'est pas encore appairé")) {
-          console.error('[PronoteSync] Erreur sync auto bot:', err?.message || err)
-        }
-      }
-    }
+    // ── Pronote: this bot is the only one talking to it ──
+    await pronoteTick(supabase).catch(err => console.error('[Pronote]', err.message))
 
   }, 60_000) // check every minute
 

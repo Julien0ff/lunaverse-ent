@@ -40,7 +40,7 @@ La page QR code est remplacée par : classe, identifiant, mot de passe, état (d
 ### Synchronisation (bot)
 - Toutes les **15 minutes**, ou dans la minute après une demande depuis le site.
 - Une connexion, puis la semaine en cours et les deux suivantes. Une seule synchro à la fois.
-- Mot de passe refusé, IP suspendue ou compte bloqué → **pause** jusqu'à « Réessayer » ou un nouveau mot de passe. Panne passagère → nouvel essai au tour suivant.
+- Mot de passe refusé, IP suspendue ou compte bloqué → **pause** jusqu'à « Réessayer » ou un nouveau mot de passe. Panne passagère → nouvel essai, de plus en plus espacé (15 min jusqu'à 6 h).
 - L'écriture n'a lieu que si **tout** a été lu. Un cours disparu de Pronote sur ces semaines est alors retiré. Si Pronote renvoie zéro cours sur les trois semaines alors que l'ENT en a, rien n'est supprimé et l'état le signale.
 
 ### Reconnaître un cours ou un devoir
@@ -65,9 +65,9 @@ Une seule source d'alertes (aujourd'hui la synchro et le bot envoient chacun la 
 
 ## Données
 
-- `timetable_courses` : + `course_date`, `group_name`, `source` (`pronote` ou `manual`), index unique sur la clé du cours. `homeworks` : + `group_name`, `source`.
+- `timetable_courses` : + `course_date`, `group_names`, `sync_key` (unique ; vide pour un cours saisi à la main). `homeworks` : + `group_names`, `sync_key`.
 - `pronote_accounts` : classe, identifiant, mot de passe chiffré, état, pause, demande de synchro. Accès service role uniquement.
-- `server_settings.pronote_groups` : groupe → club.
+- `server_settings.pronote_groups` : groupe → club. `pronote_no_club_sees_all` : les élèves sans club voient-ils les cours de club (oui par défaut).
 - Cours de plus de 60 jours supprimés. Les lignes de l'ancienne synchro sont retirées après la première synchro réussie.
 
 ## Code

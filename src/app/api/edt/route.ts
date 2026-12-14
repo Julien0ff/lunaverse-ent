@@ -1,9 +1,12 @@
 import { createSupabaseServer } from '@/lib/supabase-server'
 import { createSupabaseAdmin } from '@/lib/supabase-admin'
-import { syncPronoteData, pronoteAutoSyncBlocked } from '@/lib/pronote-sync'
+import { schoolContext, syncHealth } from '@/lib/pronote/school-data'
+import { addDays, parisNow } from '@/lib/pronote/time'
+import { canSee } from '@/lib/pronote/visibility'
 import { NextRequest, NextResponse } from 'next/server'
 
-let lastAutoSyncAttemptAt = 0
+/** The answer depends on who asks. */
+export const dynamic = 'force-dynamic'
 
 async function checkAdminOrTeacher(supabase: any) {
   const { data: { user } } = await supabase.auth.getUser()
@@ -31,197 +34,33 @@ async function checkAdminOrTeacher(supabase: any) {
   return { authorized: isStaff, user }
 }
 
-function buildCoursesQuery(admin: any, targetClass: string | null, day: string | null) {
-  let query = admin
-    .from('timetable_courses')
-    .select('*')
-    .order('day_of_week', { ascending: true })
-    .order('start_time', { ascending: true })
+/** How far back the timetable can be browsed. */
+const PAST_DAYS = 35
 
-  if (targetClass && targetClass !== 'all') {
-    const clean = targetClass.toLowerCase().replace(/[^a-z0-9]/g, '')
-    if (['3ea', '3ga', '3a', '3emea'].includes(clean)) {
-      query = query.or('target_class.eq.3eA,target_class.eq.3ea,target_class.eq.3EA,target_class.eq.3GA,target_class.eq.3ga,target_class.eq.3a,target_class.eq.3A,target_class.eq.all')
-    } else {
-      query = query.or(`target_class.eq.${targetClass},target_class.eq.all`)
-    }
-  }
-
-  if (day !== null && day !== undefined && day !== '') {
-    query = query.eq('day_of_week', parseInt(day))
-  }
-
-  return query
-}
-
-export async function GET(request: NextRequest) {
+/** The courses the signed-in person may see: theirs for a student, all for the staff. */
+export async function GET() {
   try {
-    const supabase = createSupabaseServer()
+    const { data: { user } } = await createSupabaseServer().auth.getUser()
+    if (!user) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
+
     const admin = createSupabaseAdmin()
-    const { data: { user } } = await supabase.auth.getUser()
-    const { searchParams } = new URL(request.url)
-    const targetClass = searchParams.get('class')
-    const day = searchParams.get('day') // '6' for Samedi, '0' for Dimanche
-    const forceSync = searchParams.get('sync') === '1' || searchParams.get('sync') === 'true'
+    const { viewer, rules, classes } = await schoolContext(admin, user.id)
+    const [{ data, error }, pronote] = await Promise.all([
+      admin.from('timetable_courses')
+        .select('id, target_class, course_date, day_of_week, start_time, end_time, subject, teacher_name, room, color, status, status_note, group_names')
+        .or(`course_date.is.null,course_date.gte.${addDays(parisNow().date, -PAST_DAYS)}`)
+        .order('course_date', { ascending: true }).order('start_time', { ascending: true }),
+      syncHealth(admin, viewer.staff),
+    ])
+    if (error) throw error
 
-    let { data: courses, error } = await buildCoursesQuery(admin, targetClass, day)
-
-    if (error) {
-      console.error('[API EDT GET] Database error:', error)
-    }
-
-    let syncTriggered = false
-    let syncError: string | null = null
-
-    // Auto-synchronisation Pronote si aucun cours en base, si forceSync=true, ou si la dernière synchro date de plus de 10 min
-    const nowMs = Date.now()
-    if (forceSync || nowMs - lastAutoSyncAttemptAt > 60 * 1000) {
-      try {
-        const { data: credsRow } = await admin
-          .from('server_settings')
-          .select('value')
-          .eq('key', 'pronote_credentials')
-          .maybeSingle()
-
-        const credsVal = credsRow?.value as any
-        if (credsVal?.token && !credsVal?.token_expired) {
-          const lastSyncMs = credsVal.last_synced_at ? new Date(credsVal.last_synced_at).getTime() : 0
-          const lastErrorMs = credsVal.last_error_at ? new Date(credsVal.last_error_at).getTime() : 0
-          const lastAttemptMs = Math.max(lastSyncMs, lastErrorMs)
-          const isBlockedOrPinError = pronoteAutoSyncBlocked(credsVal.last_error)
-          const cooldownElapsed = !lastAttemptMs || nowMs - lastAttemptMs > 10 * 60 * 1000
-          if (forceSync || (!isBlockedOrPinError && cooldownElapsed)) {
-            lastAutoSyncAttemptAt = nowMs
-            syncTriggered = true
-            await syncPronoteData()
-            const refreshed = await buildCoursesQuery(admin, targetClass, day)
-            if (refreshed.data && refreshed.data.length > 0) {
-              courses = refreshed.data
-            }
-          }
-        }
-      } catch (syncErr: any) {
-        syncError = syncErr?.message || String(syncErr)
-        console.warn('[API EDT GET] Auto-sync Pronote ignorée:', syncError)
-      }
-    }
-
-    // Récupérer l'état Pronote actuel pour le diagnostic côté client
-    let pronoteInfo: any = { isConnected: false }
-    try {
-      const { data: latestCreds } = await admin
-        .from('server_settings')
-        .select('value')
-        .eq('key', 'pronote_credentials')
-        .maybeSingle()
-      const val = latestCreds?.value as any
-      if (val) {
-        pronoteInfo = {
-          isConnected: Boolean(val.token && !val.token_expired),
-          tokenExpired: Boolean(val.token_expired),
-          accountName: val.account_name || val.username || null,
-          lastSyncedAt: val.last_synced_at || null,
-          lastError: val.last_error || syncError || null,
-          lastSyncLogs: Array.isArray(val.last_sync_logs) ? val.last_sync_logs : [],
-          lastSyncErrors: Array.isArray(val.last_sync_errors) ? val.last_sync_errors : [],
-          syncTriggered,
-          syncError,
-        }
-      }
-    } catch {}
-
-    // Fallback sur le miroir server_settings si la table timetable_courses est vide ou en erreur
-    if (!courses || courses.length === 0) {
-      try {
-        const { data: mirrorRow } = await admin
-          .from('server_settings')
-          .select('value')
-          .eq('key', 'pronote_synced_courses')
-          .maybeSingle()
-
-        if (Array.isArray(mirrorRow?.value) && mirrorRow.value.length > 0) {
-          courses = mirrorRow.value.filter((c: any) => {
-            if (day !== null && day !== undefined && day !== '' && Number(c.day_of_week) !== parseInt(day)) {
-              return false
-            }
-            return true
-          })
-        }
-      } catch {}
-    }
-
-    // Get classes from server_settings
-    const { data: classSetting } = await admin
-      .from('server_settings')
-      .select('value')
-      .eq('key', 'rp_classes')
-      .maybeSingle()
-
-    let classes: any[] = []
-    if (classSetting?.value) {
-      if (Array.isArray(classSetting.value)) {
-        classes = classSetting.value.map((c: any) => typeof c === 'string' ? { name: c, roleId: '', channelId: '' } : c)
-      } else if (typeof classSetting.value === 'object' && Array.isArray((classSetting.value as any).classes)) {
-        classes = (classSetting.value as any).classes
-      }
-    }
-
-    // Exclure temporairement les classes masquées (2GT1, 3PM, 2PRO1)
-    const HIDDEN_CLASSES = ['2gt1', '3pm', '2pro1']
-    const visibleClasses = classes.filter((c: any) => {
-      const clean = (c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-      return !HIDDEN_CLASSES.includes(clean)
+    return NextResponse.json({
+      courses: (data || []).filter(c => canSee(c, viewer, rules)),
+      classes, studentClass: viewer.staff ? null : viewer.classe, staff: viewer.staff, pronote,
     })
-
-    if (visibleClasses.length === 0) {
-      visibleClasses.push({ name: '3eA', roleId: '', channelId: '' })
-    }
-
-    const resolveValidStudentClass = (rawCandidate: string | null | undefined): string | null => {
-      if (!rawCandidate) return null
-      const clean = rawCandidate.trim().toLowerCase().replace(/[^a-z0-9]/g, '')
-      if (!clean || HIDDEN_CLASSES.includes(clean)) return null
-      if (['3ea', '3ga', '3a', '3emea', '3e'].includes(clean)) {
-        return visibleClasses[0]?.name || '3eA'
-      }
-      const matched = visibleClasses.find(
-        (vc: any) => (vc.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === clean
-      )
-      return matched ? matched.name : null
-    }
-
-    // Détection de la classe de l'élève connecté
-    let studentClass: string | null = null
-    if (user?.id) {
-      try {
-        const { data: profile } = await admin.from('profiles').select('discord_id, nickname_rp').eq('id', user.id).maybeSingle()
-        if (profile?.discord_id) {
-          const { data: insc } = await admin.from('inscriptions')
-            .select('classe')
-            .eq('discord_id', profile.discord_id)
-            .in('status', ['accepted', 'completed'])
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle()
-          if (insc?.classe && insc.classe !== 'À définir') {
-            studentClass = resolveValidStudentClass(insc.classe)
-          }
-        }
-        if (!studentClass && profile?.nickname_rp && profile.nickname_rp.includes('・')) {
-          const prefix = profile.nickname_rp.split('・')[0].trim()
-          studentClass = resolveValidStudentClass(prefix)
-        }
-      } catch (ign) {}
-    }
-
-    const filteredCourses = (courses || []).filter((c: any) => {
-      const clean = (c.target_class || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-      return !HIDDEN_CLASSES.includes(clean)
-    })
-
-    return NextResponse.json({ courses: filteredCourses, classes: visibleClasses, studentClass, pronote: pronoteInfo })
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    console.error('[API EDT GET]', err)
+    return NextResponse.json({ error: 'Emploi du temps indisponible.' }, { status: 500 })
   }
 }
 

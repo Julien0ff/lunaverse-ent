@@ -34,6 +34,9 @@ export function openPassword(sealed: string, inscriptionId: string, secret = ser
   return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')
 }
 
+/** Ties the sealed password of a sync account to its class. */
+export const accountSeal = (className: string) => `pronote-account:${className}`
+
 /** Replaces any credentials already waiting for this student. */
 export async function saveCredentials(db: Db, inscriptionId: string, login: string, password: string) {
   const now = Date.now()

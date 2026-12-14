@@ -34,6 +34,18 @@ describe('nextLesson', () => {
   })
 })
 
+describe('nextLesson with dated courses', () => {
+  const dated = (course_date: string, over: Partial<Course> = {}): Course => ({ ...course(6, '14:00:00', '15:00:00'), course_date, ...over })
+  it('does not take another weekend’s course for today’s', () =>
+    expect(nextLesson([dated('2026-12-19')], at('2026-12-05T13:00:00'))).toBeNull())
+  it('finds the course of the coming weekend', () => {
+    const c = dated('2026-12-12')
+    expect(nextLesson([dated('2026-12-05'), c], at('2026-12-07T13:00:00'))).toBe(c)
+  })
+  it('skips a cancelled course', () =>
+    expect(nextLesson([dated('2026-12-05', { status: 'annule' })], at('2026-12-05T13:00:00'))).toBeNull())
+})
+
 describe('upcomingHomework', () => {
   const now = at('2026-12-05T13:00:00')
   it('skips completed and past items, sorts by date and caps at 2', () => {

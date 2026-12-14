@@ -109,55 +109,6 @@ export function startRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'canteen_menus' }, async () => {
       try { await updateCanteenMenuMessage() } catch (err) { console.error('canteen sync fail', err) }
     })
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'timetable_courses' }, async (payload: any) => {
-      try {
-        const n = payload.new
-        const o = payload.old
-        // Si le statut a changé ou si la salle a changé
-        if (n && o && (n.status !== o.status || n.room !== o.room)) {
-          const rawClasses = await getServerSetting('rp_classes', [])
-          let classes: any[] = []
-          if (Array.isArray(rawClasses)) {
-            classes = rawClasses.map((c: any) => typeof c === 'string' ? { name: c, roleId: '', channelId: '' } : c)
-          } else if (typeof rawClasses === 'object' && Array.isArray((rawClasses as any)?.classes)) {
-            classes = (rawClasses as any).classes
-          }
-          const found = classes.find((c: any) => c.name?.toLowerCase().trim() === n.target_class?.toLowerCase().trim())
-          const channelId = found?.channelId ? String(found.channelId).trim().replace(/[<#>]/g, '') : null
-          if (channelId) {
-            const channel = client.channels.cache.get(channelId)
-            if (channel && channel.isTextBased()) {
-              const roleMention = found?.roleId ? `<@&${String(found.roleId).trim().replace(/[<@&>]/g, '')}>` : ''
-              const dayName = n.day_of_week === 6 ? 'Samedi' : 'Dimanche'
-              const startStr = n.start_time?.slice(0, 5)
-              const endStr = n.end_time?.slice(0, 5)
-
-              let embed
-              if (n.status === 'annule' || n.status === 'prof_absent') {
-                embed = new EmbedBuilder()
-                  .setTitle(`🚫 ALERTE : COURS ANNULÉ (${n.subject.toUpperCase()})`)
-                  .setColor(0xED4245)
-                  .setDescription(`⚠️ **Le cours du ${dayName} (${startStr} - ${endStr}) est ANNULÉ !**\n\n**Motif :** ${n.status_note || (n.status === 'prof_absent' ? 'Professeur absent' : 'Cours annulé')}`)
-                  .setFooter({ text: 'LunaVerse ENT — Alerte Emploi du Temps' })
-                  .setTimestamp()
-              } else {
-                embed = new EmbedBuilder()
-                  .setTitle(`⚠️ ALERTE : COURS MODIFIÉ (${n.subject.toUpperCase()})`)
-                  .setColor(0xFEE75C)
-                  .setDescription(`**Changement pour le cours du ${dayName} (${startStr} - ${endStr}) :**\n\n**Salle :** **${n.room}**\n**Professeur :** ${n.teacher_name || 'Non spécifié'}\n${n.status_note ? `*${n.status_note}*` : ''}`)
-                  .setFooter({ text: 'LunaVerse ENT — Alerte Emploi du Temps' })
-                  .setTimestamp()
-              }
-
-              await (channel as any).send({
-                content: roleMention ? `${roleMention} ALERTE MODIFICATION DE COURS :` : undefined,
-                embeds: [embed]
-              }).catch(() => null)
-            }
-          }
-        }
-      } catch (err) { console.error('timetable realtime alert error', err) }
-    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, async (payload: any) => {
       // A new user just logged into the ENT for the first time → sync their Discord roles
       try {

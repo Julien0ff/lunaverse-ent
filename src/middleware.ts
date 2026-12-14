@@ -7,7 +7,7 @@ import { NextResponse, type NextRequest } from 'next/server'
  * Everything else (pages and API routes) requires a valid Supabase session.
  */
 const PUBLIC_ROUTES = ['/', '/unauthorized', '/recrutement']
-const PUBLIC_API_PREFIXES = ['/api/auth/', '/api/cron/', '/api/recrutement/', '/api/edt', '/api/devoirs']
+const PUBLIC_API_PREFIXES = ['/api/auth/', '/api/cron/', '/api/recrutement/']
 
 function isPublicRoute(pathname: string): boolean {
     if (PUBLIC_ROUTES.includes(pathname)) return true
