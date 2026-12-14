@@ -3,6 +3,7 @@ import { memorySettings, pendingRegistrations, getServerSetting, setServerSettin
 import { commands } from '../commands'
 import { startSchedulers } from '../schedulers'
 import { startRealtime } from '../realtime'
+import { runDepartureSweep } from '../departures'
 
 client.on('ready', async () => {
   console.log(`Bot logged in as ${client.user?.tag}`)
@@ -23,4 +24,7 @@ client.on('ready', async () => {
 
   startSchedulers()
   startRealtime()
+
+  // Discord allows one full member list every 30 s, and the sync above just used it.
+  setTimeout(runDepartureSweep, 90_000)
 })

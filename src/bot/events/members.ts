@@ -1,5 +1,7 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
 import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, revokeDiscordRoles, sendDM, updateCanteenMenuMessage } from '../context'
+import { setDeparture } from '../departures'
+import { LUNAVERSE_GUILD_ID } from '@/lib/discord-role-sync'
 
 // ── Welcome DM on new member join ─────────────────────────────────
 client.on('guildMemberAdd', async (member) => {
@@ -30,6 +32,7 @@ client.on('guildMemberAdd', async (member) => {
 
     // Try to sync if they already have a profile
     await syncMember(member)
+    await setDeparture(member.id, null)
   } catch (err) {
     console.error(`❌ Error welcoming ${member.user.username}:`, err)
   }
@@ -55,6 +58,8 @@ client.on('guildMemberRemove', async (member) => {
   if (member.user?.bot) return
   try {
     await revokeDiscordRoles(member.id)
+    // Their data is deleted after 14 days unless they come back.
+    if (member.guild.id === LUNAVERSE_GUILD_ID) await setDeparture(member.id, new Date().toISOString())
   } catch (err) {
     console.error('guildMemberRemove sync error:', err)
   }

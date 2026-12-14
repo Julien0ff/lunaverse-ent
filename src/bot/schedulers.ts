@@ -1,5 +1,6 @@
 import { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, TextChannel, ComponentType, FileUploadBuilder } from 'discord.js'
 import { memorySettings, pendingRegistrations, getServerSetting, setServerSetting, supabaseUrl, serviceKey, supabaseAnonKey, supabase, BLURPLE, SUCCESS, ERROR, WARNING, ROLE_ELEVE, ROLE_NOVA, ROLE_NEBULEUSE, client, getProfile, isAdmin, syncDiscordData, syncMember, sendDM, updateCanteenMenuMessage } from './context'
+import { runDepartureSweep } from './departures'
 import { MoneyError, claimDaily, paySalary, settlePendingTransfers, transfer } from '@/lib/money'
 
 /** Periodic jobs started on ready (moved verbatim). */
@@ -148,6 +149,9 @@ export function startSchedulers() {
       } catch (err) { console.error('Cleanup error:', err) }
     }
 
+
+    // ── Data of members gone for 14 days (every day at 4:00) ──
+    if (now.getHours() === 4 && now.getMinutes() === 0) await runDepartureSweep()
 
     // ── Settle legacy delayed transfers ("PENDING: …" rows from the old site) ──
     try {
