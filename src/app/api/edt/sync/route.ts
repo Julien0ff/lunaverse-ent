@@ -13,15 +13,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const { courses, homeworks, secret } = body
 
-    // Vérification optionnelle de secret ou clé d'API
+    // Secret obligatoire : cette route est joignable sans connexion
     const expectedSecret = process.env.PRONOTE_SYNC_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
     const providedSecret = secret || request.headers.get('x-sync-secret') || request.headers.get('authorization')?.replace('Bearer ', '')
-    if (expectedSecret && providedSecret !== expectedSecret) {
-      // Si une session admin est présente, on autorise aussi
-      const authHeader = request.headers.get('authorization')
-      if (!authHeader) {
-        return NextResponse.json({ error: 'Secret de synchronisation non autorisé.' }, { status: 401 })
-      }
+    if (!expectedSecret || providedSecret !== expectedSecret) {
+      return NextResponse.json({ error: 'Secret de synchronisation non autorisé.' }, { status: 401 })
     }
 
     // Récupérer les classes configurées dynamiquement sur le serveur
