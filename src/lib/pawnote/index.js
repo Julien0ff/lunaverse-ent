@@ -22220,8 +22220,15 @@ var K = async (s2, t2 = e.defaultFetcher) => {
   for (const [e2, t3] of Object.entries(s2.params)) n2.searchParams.set(e2, t3);
   const i2 = { url: n2, redirect: "manual" };
   e.setCookiesArrayToRequest(i2, s2.cookies), e.setHeaderToRequest(i2, "User-Agent", $);
-  const { content: a2 } = await t2(i2), r2 = a2.match(H)?.groups?.version?.split(".").map(Number);
-  if (!r2) throw new b();
+  const { content: a2, status: st2 } = await t2(i2), r2 = a2.match(H)?.groups?.version?.split(".").map(Number);
+  // Pronote's error pages carry no version: read the real reason before giving up on it.
+  if (!r2) {
+    if (a2.includes("Votre adresse IP est provisoirement suspendue")) throw new g();
+    if (a2.includes("Le site est momentan\xE9ment indisponible")) throw new w();
+    const err2 = new b();
+    err2.message += ` (${n2.pathname.split("/").pop()}, HTTP ${st2}, \xAB ${(a2.match(/<title>([^<]*)/)?.[1] ?? "sans titre").trim().slice(0, 80)} \xBB)`;
+    throw err2;
+  }
   try {
     const m2 = a2.match(/Start\s*\(([^)]+)\)/);
     if (!m2) throw new b();

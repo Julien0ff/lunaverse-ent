@@ -374,6 +374,20 @@ export async function syncPronoteData() {
   }
 }
 
+/**
+ * Scheduled sync (bot). Returns null without contacting Pronote while the last
+ * error is a blocking one: a manual sync has to succeed first.
+ */
+export async function autoSyncPronote() {
+  const { data } = await createSupabaseAdmin()
+    .from('server_settings')
+    .select('value')
+    .eq('key', 'pronote_credentials')
+    .maybeSingle()
+  if (pronoteAutoSyncBlocked((data?.value as any)?.last_error)) return null
+  return syncPronoteData()
+}
+
 async function runPronoteSync() {
   const admin = createSupabaseAdmin()
   const { data: credsData } = await admin
@@ -432,6 +446,9 @@ async function runPronoteSync() {
     await reconnectSession()
     console.log(`[PronoteSync] Login successful for ${creds.username}, kind=${creds.kind}, url=${creds.url}`)
   } catch (err: any) {
+    if (err?.name === 'SuspendedIPError') {
+      throw new Error("L'adresse IP a été temporairement suspendue par Pronote. Relancez une synchronisation manuelle une fois l'adresse débloquée.")
+    }
     if (
       err?.name === 'RateLimitedError' ||
       err?.message?.toLowerCase().includes('rate-limit') ||
